@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>벽돌깨기</title>
+<meta name="claude:search" content="막대로 공을 튕겨 벽돌을 부수는 벽돌깨기 게임. 초급·중급·상급을 고르고 스테이지 5개를 차례로 깨며, 부서진 벽돌에서 넓은 막대, 공 3개, 느린 공, 레이저, 관통 공, 생명 +1, 좁은 막대 아이템이 떨어집니다. 마우스·터치·키보드로 조작하고 최고 점수가 남습니다. 브레이크아웃, 알카노이드와 비슷한 게임입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+#stage{display:flex;justify-content:center}
+canvas{display:block;border-radius:14px;touch-action:none;cursor:none;background:#2d2843}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:center;margin-top:12px;font-size:13px;color:var(--mute)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:22px;height:11px;border-radius:999px;display:inline-block}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">벽돌깨기</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">난이도를 골라 주세요</span></div>
+  <div class="wrap" id="wrap">
+    <div id="stage"><canvas id="cv" aria-label="벽돌깨기 화면"></canvas></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt col j" data-v="1" aria-pressed="true">초급<small>생명 5 · 느린 공</small></button>
+          <button class="opt col j" data-v="2" aria-pressed="false">중급<small>생명 3</small></button>
+          <button class="opt col j" data-v="3" aria-pressed="false">상급<small>생명 3 · 빠른 공</small></button>
+        </div>
+        <p class="hint">마우스나 손가락으로 막대를 움직이고, 화면을 누르면 공이 출발해요. 키보드는 ← → 와 스페이스.</p>
+        <button id="contBtn" class="btn p go j" hidden>이어서 하기</button>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endAgain" class="btn p j">다시 하기</button>
+          <button id="endNew" class="btn j">난이도 바꾸기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+  <div class="bar">
+    <button id="pauseBtn" class="btn j" disabled>일시정지</button>
+    <button id="againBtn" class="btn j" disabled>처음부터</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">아이템은 떨어지는 캡슐을 막대로 받으면 돼요 · 회색 캡슐은 막대가 좁아지니 조심! · 진행 상황은 난이도별로 자동 저장돼요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const W = 500, H = 620;
+const LV = {
+  1: { name: '초급', speed: 300, lives: 5, paddle: 112, chance: 0.28 },
+  2: { name: '중급', speed: 360, lives: 3, paddle: 94, chance: 0.22 },
+  3: { name: '상급', speed: 425, lives: 3, paddle: 80, chance: 0.18 }
+};
+const ITEMS = {
+  wide:   { name: '넓은 막대', color: '#6fbf99', dur: 12, w: 22 },
+  multi:  { name: '공 3개',    color: '#6a9be8', w: 18 },
+  slow:   { name: '느린 공',   color: '#a685e2', dur: 10, w: 14 },
+  laser:  { name: '레이저',    color: '#f2708f', dur: 8,  w: 14 },
+  pierce: { name: '관통 공',   color: '#f2b33d', dur: 7,  w: 12 },
+  life:   { name: '생명 +1',   color: '#e0574f', w: 5 },
+  small:  { name: '좁은 막대', color: '#9a96a6', dur: 10, w: 15 }
+};
+const STAGES = [
+  ["2222222222","1111111111","1111111111","1111111111","1111111111"],
+  [".11....11.","1111..1111","1111111111","1111111111",".11111111.","..111111..","...1111...","....11...."],
+  ["1.1.1.1.1.",".2.2.2.2.2","1.1.1.1.1.",".2.2.2.2.2","1.1.1.1.1.",".1.1.1.1.1"],
+  ["1111111111","2222222222","1111111111","###.##.###","1111111111","1111111111"],
+  ["..111111..",".11111111.","1122112211","1122112211","1111111111","1211111121",".12222221.","..111111.."]
+];
+const ROW_COLORS = ['#f7a1b5', '#f9c38a', '#f6e08a', '#9fdcb8', '#9cc2f0', '#c3aef0', '#f7a1b5', '#f9c38a'];
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const setup = $('setup'), endLayer = $('endLayer'), pauseBtn = $('pauseBtn'), againBtn = $('againBtn');
+
+$('legend').innerHTML = Object.values(ITEMS).map(it => `<span><i style="background:${it.color}"></i>${it.name}</span>`).join('');
+
+// ---------- 상태 ----------
+let level = 1, conf = LV[1], state = 'idle'; // idle, ready, play, paused, banner, over
+let stageNo = 0, loop = 0, score = 0, lives = 3, bricks = [], balls = [], drops = [], shots = [];
+let paddle = { x: W / 2, w: 100, target: W / 2 }, effects = {}, laserCd = 0, bannerT = 0, bannerText = '';
+let keys = {}, lastT = 0;
+
+function baseSpeed(){ return conf.speed * (1 + stageNo * 0.03 + loop * 0.1); }
+function speedNow(){ return baseSpeed() * (effects.slow > 0 ? 0.68 : 1); }
+function paddleW(){ return conf.paddle * (effects.wide > 0 ? 1.5 : effects.small > 0 ? 0.62 : 1); }
+
+function buildStage(){
+  const rows = STAGES[stageNo];
+  const m = 14, gap = 4, bw = (W - m * 2 - gap * 9) / 10, bh = 22, top = 70;
+  bricks = [];
+  rows.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === '.') return;
+    let hp = ch === '2' ? 2 : ch === '#' ? Infinity : 1;
+    if (level === 3 && r === 1 && hp === 1) hp = 2;
+    bricks.push({ x: m + c * (bw + gap), y: top + r * (bh + gap), w: bw, h: bh, hp, max: hp, color: ROW_COLORS[r % ROW_COLORS.length] });
+  }));
+  drops = []; shots = [];
+}
+function resetBall(){
+  balls = [{ x: paddle.x, y: H - 52, dx: 0, dy: -1, stuck: true }];
+  effects = {}; laserCd = 0;
+  state = 'ready';
+  setStatus('화면을 누르면 공이 출발해요', '');
+}
+// ---------- 진행 저장 (난이도별, 이 브라우저에만) ----------
+let stageStartScore = 0, saveTimer = 0;
+const stageNum = () => stageNo + 1 + loop * STAGES.length;
+function saveProgress(){
+  if (!['ready', 'play', 'paused'].includes(state)) return;
+  const all = MG.load('breakout-save', {});
+  all[level] = { stageNo, loop, score, lives, start: stageStartScore, hp: bricks.map(b => b.hp === Infinity ? -1 : b.hp) };
+  MG.save('breakout-save', all);
+}
+function stageBegin(){ stageStartScore = score; saveProgress(); }
+function newGame(){
+  conf = LV[level]; stageNo = 0; loop = 0; score = 0; lives = conf.lives;
+  paddle.x = paddle.target = W / 2; paddle.w = conf.paddle;
+  buildStage(); resetBall(); showBanner('스테이지 1');
+  endLayer.hidden = true; setup.hidden = true;
+  stageBegin(); syncUI();
+}
+function continueGame(){
+  const sv = MG.load('breakout-save', {})[level];
+  if (!sv) { newGame(); return; }
+  conf = LV[level]; stageNo = sv.stageNo; loop = sv.loop; score = sv.score; lives = Math.max(1, sv.lives); stageStartScore = sv.start;
+  paddle.x = paddle.target = W / 2; paddle.w = conf.paddle;
+  buildStage();
+  if (sv.hp && sv.hp.length === bricks.length) bricks.forEach((b, i) => { if (b.hp !== Infinity) b.hp = sv.hp[i]; });
+  resetBall(); showBanner(`스테이지 ${stageNum()}`);
+  setStatus(`스테이지 ${stageNum()}부터 이어서 해요. 화면을 누르면 출발!`, 'happy');
+  endLayer.hidden = true; setup.hidden = true;
+  saveProgress(); syncUI();
+}
+function showBanner(t){ bannerText = t; bannerT = 1.3; }
+
+// ---------- 화면 ----------
+function fit(){
+  const wrapW = $('wrap').clientWidth;
+  const maxH = Math.max(380, window.innerHeight - 260);
+  const w = Math.min(wrapW, maxH * W / H), h = w * H / W, dpr = window.devicePixelRatio || 1;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ctx.setTransform(w * dpr / W, 0, 0, h * dpr / H, 0, 0);
+  draw();
+}
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function icon(type, x, y){
+  ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (type === 'wide') { ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x - 6, y - 3); ctx.lineTo(x - 9, y); ctx.lineTo(x - 6, y + 3); ctx.moveTo(x + 6, y - 3); ctx.lineTo(x + 9, y); ctx.lineTo(x + 6, y + 3); ctx.stroke(); }
+  else if (type === 'small') { ctx.moveTo(x - 10, y); ctx.lineTo(x - 3, y); ctx.moveTo(x - 6, y - 3); ctx.lineTo(x - 3, y); ctx.lineTo(x - 6, y + 3); ctx.moveTo(x + 10, y); ctx.lineTo(x + 3, y); ctx.moveTo(x + 6, y - 3); ctx.lineTo(x + 3, y); ctx.lineTo(x + 6, y + 3); ctx.stroke(); }
+  else if (type === 'multi') { for (const k of [-6, 0, 6]) { ctx.moveTo(x + k + 2.6, y); ctx.arc(x + k, y, 2.6, 0, Math.PI * 2); } ctx.fill(); }
+  else if (type === 'slow') { ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.moveTo(x, y - 3); ctx.lineTo(x, y); ctx.lineTo(x + 2.5, y + 1.5); ctx.stroke(); }
+  else if (type === 'laser') { ctx.moveTo(x - 4, y - 5); ctx.lineTo(x - 4, y + 5); ctx.moveTo(x + 4, y - 5); ctx.lineTo(x + 4, y + 5); ctx.stroke(); }
+  else if (type === 'pierce') { ctx.moveTo(x, y - 6); ctx.quadraticCurveTo(x + 6, y, x, y + 5); ctx.quadraticCurveTo(x - 6, y, x, y - 6); ctx.fill(); }
+  else if (type === 'life') { ctx.moveTo(x, y + 5); ctx.bezierCurveTo(x - 9, y - 1, x - 4, y - 8, x, y - 3); ctx.bezierCurveTo(x + 4, y - 8, x + 9, y - 1, x, y + 5); ctx.fill(); }
+}
+function heart(x, y, s, col){
+  ctx.fillStyle = col; ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.4); ctx.bezierCurveTo(x - s, y - s * 0.2, x - s * 0.5, y - s, x, y - s * 0.4);
+  ctx.bezierCurveTo(x + s * 0.5, y - s, x + s, y - s * 0.2, x, y + s * 0.4); ctx.fill();
+}
+function draw(){
+  ctx.fillStyle = '#2d2843'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.04)';
+  for (let y = 20; y < H; y += 40) for (let x = 20 + (y / 40 % 2) * 20; x < W; x += 40) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill(); }
+  // 위쪽 정보
+  for (let k = 0; k < Math.min(lives, 8); k++) heart(24 + k * 24, 28, 10, '#f2708f');
+  if (lives > 8) { ctx.fillStyle = '#fff'; ctx.font = '17px Jua, sans-serif'; ctx.fillText('×' + lives, 214, 34); }
+  ctx.fillStyle = '#fff'; ctx.font = '22px Jua, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(score.toLocaleString() + '점', W - 16, 34);
+  ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '17px Jua, sans-serif';
+  ctx.fillText(`스테이지 ${stageNo + 1 + loop * STAGES.length}`, W / 2, 33);
+  // 벽돌
+  for (const b of bricks) {
+    if (b.hp <= 0) continue;
+    if (b.hp === Infinity) { ctx.fillStyle = '#7d7a8c'; rr(b.x, b.y, b.w, b.h, 5); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.25)'; rr(b.x + 3, b.y + 3, b.w - 6, 4, 2); ctx.fill(); continue; }
+    ctx.fillStyle = b.color; rr(b.x, b.y, b.w, b.h, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; rr(b.x + 3, b.y + 3, b.w - 6, 4, 2); ctx.fill();
+    if (b.max === 2) {
+      ctx.strokeStyle = 'rgba(60,40,70,.55)'; ctx.lineWidth = 2; rr(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 5); ctx.stroke();
+      if (b.hp === 1) { ctx.beginPath(); ctx.moveTo(b.x + b.w * 0.35, b.y + 2); ctx.lineTo(b.x + b.w * 0.5, b.y + b.h * 0.55); ctx.lineTo(b.x + b.w * 0.42, b.y + b.h - 2); ctx.stroke(); }
+    }
+  }
+  // 아이템
+  for (const d of drops) { ctx.fillStyle = ITEMS[d.type].color; rr(d.x - 17, d.y - 9, 34, 18, 9); ctx.fill(); icon(d.type, d.x, d.y); }
+  // 레이저
+  ctx.fillStyle = '#ff9db3';
+  for (const s of shots) { rr(s.x - 2, s.y - 8, 4, 14, 2); ctx.fill(); }
+  // 막대
+  const pw = paddle.w, py = H - 40;
+  ctx.fillStyle = effects.laser > 0 ? '#ff9db3' : '#f2708f'; rr(paddle.x - pw / 2, py, pw, 14, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; rr(paddle.x - pw / 2 + 6, py + 3, pw - 12, 3, 2); ctx.fill();
+  if (effects.laser > 0) { ctx.fillStyle = '#fff'; rr(paddle.x - pw / 2 + 3, py - 6, 6, 8, 2); ctx.fill(); rr(paddle.x + pw / 2 - 9, py - 6, 6, 8, 2); ctx.fill(); }
+  // 공 (얼굴 있는 흰 돌)
+  for (const b of balls) {
+    const r = 8;
+    if (effects.pierce > 0) { ctx.fillStyle = 'rgba(242,179,61,.35)'; ctx.beginPath(); ctx.arc(b.x, b.y, r + 5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = effects.pierce > 0 ? '#ffd277' : '#fffaf3'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4a2f3a'; ctx.beginPath(); ctx.arc(b.x - 2.8, b.y - 0.5, 1.3, 0, Math.PI * 2); ctx.arc(b.x + 2.8, b.y - 0.5, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,143,171,.8)'; ctx.beginPath(); ctx.arc(b.x - 5, b.y + 2.5, 1.5, 0, Math.PI * 2); ctx.arc(b.x + 5, b.y + 2.5, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // 효과 남은 시간
+  let ex = 14;
+  for (const [k, t] of Object.entries(effects)) {
+    if (!(t > 0) || !ITEMS[k].dur) continue;
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; rr(ex, H - 16, 70, 8, 4); ctx.fill();
+    ctx.fillStyle = ITEMS[k].color; rr(ex, H - 16, 70 * t / ITEMS[k].dur, 8, 4); ctx.fill();
+    ex += 78;
+  }
+  // 안내 문구
+  if (bannerT > 0 || state === 'paused') {
+    ctx.fillStyle = 'rgba(30,25,45,.55)'; ctx.fillRect(0, H / 2 - 40, W, 80);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '34px Jua, sans-serif';
+    ctx.fillText(state === 'paused' ? '일시정지' : bannerText, W / 2, H / 2 + 12);
+  }
+  ctx.textAlign = 'left';
+}
+
+// ---------- 움직임 ----------
+const hit = (x, y, r, b) => {
+  const cx = Math.max(b.x, Math.min(x, b.x + b.w)), cy = Math.max(b.y, Math.min(y, b.y + b.h));
+  return (x - cx) ** 2 + (y - cy) ** 2 < r * r;
+};
+function damage(b){
+  if (b.hp === Infinity) return false;
+  b.hp--;
+  if (b.hp > 0) { score += 5; return true; }
+  score += b.max === 2 ? 30 : 10;
+  if (Math.random() < conf.chance) {
+    const pool = Object.entries(ITEMS), tot = pool.reduce((s, [, v]) => s + v.w, 0);
+    let r = Math.random() * tot, type = 'wide';
+    for (const [k, v] of pool) { r -= v.w; if (r <= 0) { type = k; break; } }
+    drops.push({ x: b.x + b.w / 2, y: b.y + b.h / 2, type });
+  }
+  return true;
+}
+function setAngle(ball, a){ ball.dx = Math.sin(a); ball.dy = -Math.cos(a); }
+function launch(){
+  if (state !== 'ready') return;
+  for (const b of balls) if (b.stuck) { b.stuck = false; setAngle(b, (Math.random() - 0.5) * 0.7); }
+  state = 'play'; setStatus('', null);
+  syncUI();
+}
+function apply(type){
+  const it = ITEMS[type];
+  if (type === 'multi') {
+    const add = [];
+    for (const b of balls.slice(0, 4)) {
+      if (b.stuck) continue;
+      const a = Math.atan2(b.dx, -b.dy);
+      for (const d of [-0.35, 0.35]) { const nb = { x: b.x, y: b.y, stuck: false }; setAngle(nb, a + d); if (nb.dy > -0.3) setAngle(nb, d); add.push(nb); }
+    }
+    balls.push(...add);
+  } else if (type === 'life') lives++;
+  else {
+    if (type === 'wide') effects.small = 0;
+    if (type === 'small') effects.wide = 0;
+    effects[type] = it.dur;
+  }
+  score += 50;
+  setStatus(it.name + (type === 'small' ? '... 조심해요!' : '!'), type === 'small' ? 'sad' : 'happy');
+}
+function step(dt){
+  // 막대
+  const kv = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  if (kv) paddle.target = paddle.x + kv * 560 * dt;
+  paddle.w += (paddleW() - paddle.w) * Math.min(1, dt * 10);
+  paddle.target = Math.max(paddle.w / 2, Math.min(W - paddle.w / 2, paddle.target));
+  paddle.x += (paddle.target - paddle.x) * Math.min(1, dt * 22);
+  for (const k in effects) if (effects[k] > 0) effects[k] -= dt;
+  if (bannerT > 0) bannerT -= dt;
+  // 아이템 떨어짐
+  const py = H - 40;
+  drops = drops.filter(d => {
+    d.y += 150 * dt;
+    if (d.y + 9 >= py && d.y - 9 <= py + 14 && Math.abs(d.x - paddle.x) <= paddle.w / 2 + 17) { apply(d.type); return false; }
+    return d.y < H + 20;
+  });
+  // 레이저
+  if (effects.laser > 0 && state === 'play') {
+    laserCd -= dt;
+    if (laserCd <= 0) { laserCd = 0.32; shots.push({ x: paddle.x - paddle.w / 2 + 6, y: py - 6 }, { x: paddle.x + paddle.w / 2 - 6, y: py - 6 }); }
+  }
+  shots = shots.filter(s => {
+    s.y -= 720 * dt;
+    for (const b of bricks) if (b.hp > 0 && s.x > b.x && s.x < b.x + b.w && s.y < b.y + b.h && s.y > b.y - 10) { damage(b); return false; }
+    return s.y > 50;
+  });
+  // 공
+  const sp = speedNow(), r = 8;
+  for (const ball of balls) {
+    if (ball.stuck) { ball.x = paddle.x; ball.y = py - r - 1; continue; }
+    let dist = sp * dt;
+    while (dist > 0) {
+      const d = Math.min(4, dist); dist -= d;
+      // 가로 이동
+      ball.x += ball.dx * d;
+      if (ball.x < r) { ball.x = r; ball.dx = Math.abs(ball.dx); }
+      if (ball.x > W - r) { ball.x = W - r; ball.dx = -Math.abs(ball.dx); }
+      for (const b of bricks) if (b.hp > 0 && hit(ball.x, ball.y, r, b)) {
+        const solid = b.hp === Infinity || !(effects.pierce > 0);
+        damage(b);
+        if (solid) { ball.x -= ball.dx * d; ball.dx = -ball.dx; }
+        break;
+      }
+      // 세로 이동
+      ball.y += ball.dy * d;
+      if (ball.y < 50 + r) { ball.y = 50 + r; ball.dy = Math.abs(ball.dy); }
+      for (const b of bricks) if (b.hp > 0 && hit(ball.x, ball.y, r, b)) {
+        const solid = b.hp === Infinity || !(effects.pierce > 0);
+        damage(b);
+        if (solid) { ball.y -= ball.dy * d; ball.dy = -ball.dy; }
+        break;
+      }
+      // 막대
+      if (ball.dy > 0 && ball.y + r >= py && ball.y + r <= py + 14 + d && Math.abs(ball.x - paddle.x) <= paddle.w / 2 + r * 0.7) {
+        const t = Math.max(-1, Math.min(1, (ball.x - paddle.x) / (paddle.w / 2)));
+        setAngle(ball, t * 1.1);
+        ball.y = py - r;
+      }
+    }
+    // 너무 옆으로만 가지 않게
+    if (Math.abs(ball.dy) < 0.25) { ball.dy = 0.25 * Math.sign(ball.dy || -1); const n = Math.hypot(ball.dx, ball.dy); ball.dx /= n; ball.dy /= n; }
+  }
+  balls = balls.filter(b => b.y < H + 20);
+  if (!balls.length) loseLife();
+  if (state === 'play' && !bricks.some(b => b.hp > 0 && b.hp !== Infinity)) clearStage();
+}
+function loseLife(){
+  lives--;
+  drops = []; shots = [];
+  if (lives <= 0) { gameOver(); return; }
+  resetBall();
+  setStatus(`공을 놓쳤어요. 남은 생명 ${lives}`, 'sad');
+  syncUI();
+}
+function clearStage(){
+  score += 200 + lives * 20;
+  stageNo++;
+  if (stageNo >= STAGES.length) { stageNo = 0; loop++; }
+  const n = stageNo + 1 + loop * STAGES.length;
+  buildStage(); resetBall();
+  showBanner(`스테이지 ${n}`);
+  setStatus(`스테이지 클리어! 보너스 ${200 + lives * 20}점 · 여기까지 저장했어요`, 'happy', true);
+  stageBegin(); syncUI();
+}
+function gameOver(){
+  state = 'over'; balls = [];
+  const best = MG.load('breakout-best', {});
+  const isBest = !best[level] || score > best[level];
+  if (isBest) { best[level] = score; MG.save('breakout-best', best); }
+  const reached = stageNum();
+  // 다음에는 이 스테이지 처음부터, 생명은 다시 가득
+  const all = MG.load('breakout-save', {});
+  all[level] = { stageNo, loop, score: stageStartScore, lives: conf.lives, start: stageStartScore, hp: null };
+  MG.save('breakout-save', all);
+  $('endAgain').textContent = reached > 1 ? `스테이지 ${reached}부터` : '다시 하기';
+  setStatus(`게임 끝! ${score.toLocaleString()}점`, 'sad');
+  $('endFace').innerHTML = MG.face(1, isBest && score > 0 ? 'happy' : 'sad');
+  $('endTitle').textContent = isBest && score > 0 ? '새 최고 점수!' : '게임 끝';
+  $('endSub').textContent = `${score.toLocaleString()}점 · 스테이지 ${reached}까지` + (isBest ? '' : ` · 최고 ${best[level].toLocaleString()}점`);
+  syncUI();
+  setTimeout(() => { if (state === 'over') endLayer.hidden = false; }, 600);
+}
+function frame(t){
+  const dt = Math.min(0.033, (t - lastT) / 1000 || 0); lastT = t;
+  if (state === 'play' || state === 'ready') step(dt);
+  if (state === 'play' && (saveTimer += dt) > 2) { saveTimer = 0; saveProgress(); }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------- 입력 ----------
+function toLogical(e){ const r = cv.getBoundingClientRect(); return (e.clientX - r.left) * W / r.width; }
+cv.addEventListener('pointermove', e => { if (state === 'play' || state === 'ready') paddle.target = toLogical(e); });
+cv.addEventListener('pointerdown', e => {
+  if (state === 'paused') { togglePause(); return; }
+  paddle.target = toLogical(e);
+  try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+  launch();
+});
+window.addEventListener('keydown', e => {
+  if (state === 'idle' || state === 'over' || !setup.hidden) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { keys[e.key] = true; e.preventDefault(); }
+  if (e.key === ' ') { e.preventDefault(); state === 'ready' ? launch() : togglePause(); }
+  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') togglePause();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; if (state === 'play') togglePause(); saveProgress(); });
+window.addEventListener('pagehide', saveProgress);
+
+let resumeTo = 'play';
+function togglePause(){
+  if (state === 'play' || state === 'ready') { resumeTo = state; state = 'paused'; setStatus('일시정지했어요. 화면이나 이어 하기를 누르면 계속해요', 'think'); }
+  else if (state === 'paused') { state = resumeTo; setStatus(state === 'ready' ? '화면을 누르면 공이 출발해요' : '', state === 'ready' ? '' : null); }
+  syncUI();
+}
+function setStatus(text, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = mood == null ? '' : MG.faceSVG(1, mood);
+  $('status').classList.toggle('win', !!win);
+}
+function syncUI(){
+  pauseBtn.disabled = !(state === 'play' || state === 'ready' || state === 'paused');
+  pauseBtn.textContent = state === 'paused' ? '이어 하기' : '일시정지';
+  againBtn.disabled = state === 'idle';
+  const best = MG.load('breakout-best', {})[level];
+  $('meta').textContent = state === 'idle' ? '' : `${conf.name}` + (best ? ` · 최고 ${best.toLocaleString()}점` : '');
+}
+pauseBtn.addEventListener('click', togglePause);
+againBtn.addEventListener('click', newGame);
+$('endAgain').addEventListener('click', () => { const sv = MG.load('breakout-save', {})[level]; sv && (sv.stageNo || sv.loop) ? continueGame() : newGame(); });
+
+const levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('breakout-settings', {});
+if (saved.l) levelSeg.set(saved.l);
+$('startBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('breakout-settings', { l: level }); newGame(); });
+$('contBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('breakout-settings', { l: level }); continueGame(); });
+function updateCont(){
+  const sv = MG.load('breakout-save', {})[levelSeg.get()];
+  const has = !!sv && (sv.stageNo > 0 || sv.loop > 0 || sv.score > 0);
+  const cb = $('contBtn'), sb = $('startBtn');
+  cb.hidden = !has;
+  if (has) cb.textContent = `이어서 하기 · 스테이지 ${sv.stageNo + 1 + sv.loop * STAGES.length} (${sv.score.toLocaleString()}점)`;
+  sb.textContent = has ? '처음부터 시작' : '시작하기';
+  sb.classList.toggle('p', !has);
+  sb.style.marginTop = has ? '8px' : '';
+}
+$('levelSeg').addEventListener('click', () => setTimeout(updateCont));
+updateCont();
+function openSetup(){
+  if (state === 'play' || state === 'ready') togglePause();
+  saveProgress(); updateCont();
+  endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = state !== 'paused'; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('backBtn').addEventListener('click', () => { setup.hidden = true; if (state === 'paused') togglePause(); });
+
+const ro = new ResizeObserver(fit); ro.observe($('wrap'));
+window.addEventListener('resize', fit);
+conf = LV[1]; buildStage(); balls = [{ x: W / 2, y: H - 52, dx: 0, dy: -1, stuck: true }];
+fit(); syncUI();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

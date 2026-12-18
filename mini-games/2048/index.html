@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2048</title>
+<meta name="claude:search" content="타일을 위아래 양옆으로 밀어 같은 숫자끼리 합치는 2048 퍼즐. 초급 5×5, 중급 4×4, 상급 3×3 판에서 목표 숫자를 만들고, 한 수 무르기와 다음 방향을 알려 주는 힌트, 진행 저장, 최고 점수가 있습니다. 키보드 화살표와 화면 밀기로 조작하는 파스텔 숫자 타일 게임입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+.scores{display:flex;gap:8px;justify-content:flex-end;margin:-4px 0 10px}
+.scores div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 14px;text-align:center;min-width:84px}
+.scores small{display:block;font-size:12px;color:var(--mute)}
+.scores b{font:400 20px/1.2 "Jua",sans-serif}
+.board{position:relative;max-width:500px;margin:0 auto;aspect-ratio:1;background:#e9ddd2;border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none;--n:4;--gap:10px}
+.cellbg,.tile{position:absolute;width:calc((100% - var(--gap) * (var(--n) + 1)) / var(--n));height:calc((100% - var(--gap) * (var(--n) + 1)) / var(--n));border-radius:12px}
+.cellbg{background:#f6eee6}
+.tile{display:flex;align-items:center;justify-content:center;font-family:"Jua",sans-serif;color:#4a2f3a;transition:transform .11s ease-out;box-shadow:0 3px 0 rgba(120,80,60,.12)}
+.tile.new{animation:appear .16s ease-out}
+.tile.pop{animation:pop .18s ease-out}
+@keyframes appear{from{opacity:0;scale:.4}to{opacity:1;scale:1}}
+@keyframes pop{50%{scale:1.15}}
+.arrow{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.arrow svg{width:34%;height:34%;filter:drop-shadow(0 4px 10px rgba(0,0,0,.2))}
+.arrow[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">2048</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">판 크기를 골라 주세요</span></div>
+  <div class="scores j"><div><small>점수</small><b id="score">0</b></div><div><small>최고</small><b id="best">0</b></div></div>
+
+  <div class="wrap" id="wrap">
+    <div class="board" id="board" aria-label="2048 판"><div class="arrow" id="arrow" hidden></div></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt col j" data-v="1" aria-pressed="true">초급<small>5×5 · 목표 2048</small></button>
+          <button class="opt col j" data-v="2" aria-pressed="false">중급<small>4×4 · 목표 2048</small></button>
+          <button class="opt col j" data-v="3" aria-pressed="false">상급<small>3×3 · 목표 256</small></button>
+        </div>
+        <p class="hint">화살표 키나 화면 밀기로 타일을 한쪽으로 몰아요. 같은 숫자가 만나면 합쳐져요.</p>
+        <button id="contBtn" class="btn p go j" hidden>이어서 하기</button>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endUndo" class="btn j">무르기</button>
+          <button id="endMain" class="btn p j">새 게임</button>
+        </div>
+        <button id="endLook" class="link">판 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">화살표 키 · WASD · 화면 밀기 · 진행 상황은 판 크기별로 자동 저장돼요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const LV = { 1: { n: 5, goal: 2048, name: '초급' }, 2: { n: 4, goal: 2048, name: '중급' }, 3: { n: 3, goal: 256, name: '상급' } };
+const PAL = { 2: '#fde7ec', 4: '#fcd5dd', 8: '#f9c38a', 16: '#f7a970', 32: '#f48c7a', 64: '#f2708f', 128: '#f6e08a', 256: '#ecd36a', 512: '#9fdcb8', 1024: '#6fbf99', 2048: '#9cc2f0', 4096: '#a685e2' };
+const DIRS = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
+const NAMES = { left: '왼쪽으로', right: '오른쪽으로', up: '위로', down: '아래로' };
+const $ = id => document.getElementById(id);
+const boardEl = $('board'), setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+
+let level = 2, N = 4, grid = [], tiles = new Map(), nextId = 1, score = 0, won = false, over = false, playing = false, busy = false, undos = [], hints = 0;
+
+// ---------- 규칙 (값만 다루는 순수 함수: 힌트 계산에도 씀) ----------
+function slide(g, dir){
+  // g: N*N 값 배열 → { g: 새 배열, gain, moved, moves:[{from,to,merge}] }
+  const [dr, dc] = DIRS[dir], out = new Array(N * N).fill(0), moves = [];
+  let gain = 0, moved = false;
+  for (let k = 0; k < N; k++) {
+    const line = [];
+    for (let s = 0; s < N; s++) {
+      const r = dr ? (dr > 0 ? N - 1 - s : s) : k, c = dc ? (dc > 0 ? N - 1 - s : s) : k;
+      line.push(r * N + c);
+    }
+    let w = 0, lastIdx = -1, lastVal = 0;
+    for (const idx of line) {
+      const v = g[idx]; if (!v) continue;
+      if (lastVal === v && lastIdx >= 0) {
+        out[line[lastIdx]] = v * 2; gain += v * 2;
+        moves.push({ from: idx, to: line[lastIdx], merge: true });
+        if (idx !== line[lastIdx]) moved = true;
+        lastVal = 0; lastIdx = -1;
+      } else {
+        out[line[w]] = v; moves.push({ from: idx, to: line[w], merge: false });
+        if (idx !== line[w]) moved = true;
+        lastVal = v; lastIdx = w; w++;
+      }
+    }
+  }
+  return { g: out, gain, moved, moves };
+}
+const canMove = g => Object.keys(DIRS).some(d => slide(g, d).moved);
+
+// ---------- 힌트: 몇 수 앞을 평균으로 내다보기 ----------
+let W = [];
+function buildWeights(){
+  W = new Array(N * N); let k = N * N;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const cc = r % 2 ? N - 1 - c : c; W[r * N + cc] = Math.pow(1.9, --k); }
+}
+function evalG(g){
+  let s = 0, empty = 0;
+  for (let i = 0; i < g.length; i++) { if (g[i]) s += Math.log2(g[i]) * W[i]; else empty++; }
+  return s + empty * W[0] * 0.08;
+}
+function expect(g, depth){
+  if (depth === 0) return evalG(g);
+  const empties = []; for (let i = 0; i < g.length; i++) if (!g[i]) empties.push(i);
+  if (!empties.length) return evalG(g);
+  const pick = empties.length > 6 ? empties.sort(() => Math.random() - 0.5).slice(0, 6) : empties;
+  let sum = 0;
+  for (const i of pick) for (const [v, p] of [[2, 0.9], [4, 0.1]]) {
+    g[i] = v;
+    let best = -Infinity;
+    for (const d of Object.keys(DIRS)) { const r = slide(g, d); if (r.moved) best = Math.max(best, expect(r.g, depth - 1)); }
+    if (best === -Infinity) best = evalG(g) * 0.5;
+    sum += best * p;
+    g[i] = 0;
+  }
+  return sum / pick.length;
+}
+function bestDir(){
+  let bd = null, bv = -Infinity;
+  for (const d of Object.keys(DIRS)) {
+    const r = slide(grid, d); if (!r.moved) continue;
+    const v = expect(r.g.slice(), N >= 5 ? 1 : 2) + r.gain;
+    if (v > bv) { bv = v; bd = d; }
+  }
+  return bd;
+}
+
+// ---------- 화면 ----------
+function pos(i){
+  const r = (i / N) | 0, c = i % N;
+  return `translate(calc(var(--gap) + ${c} * (100% + var(--gap))), calc(var(--gap) + ${r} * (100% + var(--gap))))`;
+}
+function tileStyle(el, v){
+  el.style.background = PAL[v] || '#3d3646';
+  el.style.color = v >= 4096 || !PAL[v] ? '#fff' : '#4a2f3a';
+  const digits = String(v).length, cellPx = boardEl.clientWidth / N;
+  el.style.fontSize = Math.round(cellPx * (digits <= 2 ? 0.42 : digits === 3 ? 0.34 : digits === 4 ? 0.27 : 0.22)) + 'px';
+  el.textContent = v;
+}
+function buildBoard(){
+  boardEl.style.setProperty('--n', N);
+  boardEl.style.setProperty('--gap', N >= 5 ? '8px' : '10px');
+  boardEl.querySelectorAll('.cellbg,.tile').forEach(e => e.remove());
+  for (let i = 0; i < N * N; i++) { const d = document.createElement('div'); d.className = 'cellbg'; d.style.transform = pos(i); boardEl.insertBefore(d, $('arrow')); }
+  tiles = new Map();
+}
+function addTileEl(i, v, cls){
+  const el = document.createElement('div');
+  el.className = 'tile' + (cls ? ' ' + cls : '');
+  el.style.transform = pos(i);
+  tileStyle(el, v);
+  boardEl.insertBefore(el, $('arrow'));
+  tiles.set(i, el);
+  return el;
+}
+function renderAll(){
+  boardEl.querySelectorAll('.tile').forEach(e => e.remove()); tiles = new Map();
+  grid.forEach((v, i) => { if (v) addTileEl(i, v, ''); });
+}
+function setStatus(text, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = mood == null ? '' : MG.faceSVG(1, mood);
+  $('status').classList.toggle('win', !!win);
+}
+function sync(){
+  $('score').textContent = score.toLocaleString();
+  const best = MG.load('2048-best', {})[level] || 0;
+  $('best').textContent = Math.max(best, score).toLocaleString();
+  undoBtn.disabled = !playing || busy || !undos.length;
+  $('endUndo').disabled = undoBtn.disabled;
+  hintBtn.disabled = !playing || over || busy;
+  const mx = Math.max(0, ...grid);
+  $('meta').textContent = playing ? `${LV[level].name} · 가장 큰 수 ${mx}` : '';
+}
+
+// ---------- 동작 ----------
+function spawn(){
+  const empties = []; grid.forEach((v, i) => { if (!v) empties.push(i); });
+  if (!empties.length) return;
+  const i = empties[(Math.random() * empties.length) | 0];
+  grid[i] = Math.random() < 0.9 ? 2 : 4;
+  addTileEl(i, grid[i], 'new');
+}
+function doMove(dir){
+  if (!playing || over || busy || !setup.hidden || !endLayer.hidden) return;
+  const r = slide(grid, dir);
+  if (!r.moved) return;
+  $('arrow').hidden = true;
+  undos.push({ g: grid.slice(), score, won }); if (undos.length > 100) undos.shift();
+  busy = true;
+  const old = tiles; tiles = new Map();
+  const dying = [];
+  for (const m of r.moves) {
+    const el = old.get(m.from); if (!el) continue;
+    el.style.transform = pos(m.to);
+    if (m.merge) dying.push(el);
+    else if (tiles.has(m.to)) dying.push(el);
+    else tiles.set(m.to, el);
+  }
+  grid = r.g; score += r.gain;
+  setTimeout(() => {
+    for (const el of dying) el.remove();
+    grid.forEach((v, i) => {
+      const el = tiles.get(i);
+      if (!v) return;
+      if (!el) addTileEl(i, v, 'pop');
+      else if (+el.textContent !== v) { tileStyle(el, v); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+    });
+    spawn();
+    busy = false;
+    after(r.gain);
+  }, 115);
+  sync();
+}
+function after(gain){
+  const goal = LV[level].goal, mx = Math.max(...grid);
+  saveBest();
+  if (!won && mx >= goal) {
+    won = true; save();
+    setStatus(`${goal}을 만들었어요! 계속해서 더 큰 수에 도전해 보세요`, 'happy', true);
+    $('endFace').innerHTML = MG.face(1, 'happy'); $('endTitle').textContent = `${goal} 달성!`;
+    $('endSub').textContent = `${score.toLocaleString()}점 · 계속하면 더 큰 수를 만들 수 있어요`;
+    $('endMain').textContent = '계속하기'; endLayer.dataset.kind = 'win';
+    setTimeout(() => { endLayer.hidden = false; }, 300);
+  } else if (!canMove(grid)) {
+    over = true; clearSave();
+    setStatus(`더 움직일 수 없어요 · ${score.toLocaleString()}점`, 'sad');
+    $('endFace').innerHTML = MG.face(1, 'sad'); $('endTitle').textContent = '더 움직일 수 없어요';
+    $('endSub').textContent = `${score.toLocaleString()}점 · 가장 큰 수 ${mx}` + (undos.length ? ' · 무르기로 되돌릴 수 있어요' : '');
+    $('endMain').textContent = '새 게임'; endLayer.dataset.kind = 'over';
+    setTimeout(() => { if (over) endLayer.hidden = false; }, 500);
+  } else {
+    if (gain >= 64) setStatus(`${gain}을 만들었어요!`, 'happy');
+    else if (gain) setStatus('좋아요! 계속 합쳐 보세요', '');
+    save();
+  }
+  sync();
+}
+function saveBest(){
+  const b = MG.load('2048-best', {});
+  if (score > (b[level] || 0)) { b[level] = score; MG.save('2048-best', b); }
+}
+function save(){ if (!playing || over) return; const all = MG.load('2048-save', {}); all[level] = { g: grid, score, won }; MG.save('2048-save', all); }
+function clearSave(){ const all = MG.load('2048-save', {}); delete all[level]; MG.save('2048-save', all); }
+
+function undo(){
+  if (busy || !undos.length) return;
+  const u = undos.pop();
+  grid = u.g; score = u.score; won = u.won; over = false;
+  endLayer.hidden = true; $('arrow').hidden = true;
+  renderAll(); save();
+  setStatus('한 수 되돌렸어요', ''); sync();
+}
+undoBtn.addEventListener('click', undo);
+$('endUndo').addEventListener('click', undo);
+hintBtn.addEventListener('click', () => {
+  if (!playing || over || busy) return;
+  const d = bestDir(); if (!d) return;
+  hints++;
+  const rot = { up: 0, right: 90, down: 180, left: 270 }[d];
+  $('arrow').innerHTML = `<svg viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="#f2a900" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+  $('arrow').hidden = false;
+  setStatus(`${NAMES[d]} 밀어 보세요`, 'happy');
+});
+$('endMain').addEventListener('click', () => {
+  if (endLayer.dataset.kind === 'win') { endLayer.hidden = true; return; }
+  openSetup();
+});
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+
+// ---------- 입력 ----------
+window.addEventListener('keydown', e => {
+  const map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down', A: 'left', D: 'right', W: 'up', S: 'down' };
+  const d = map[e.key]; if (!d || !playing || !setup.hidden) return;
+  e.preventDefault(); doMove(d);
+});
+let sw = null;
+boardEl.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; try { boardEl.setPointerCapture(e.pointerId); } catch (x) {} });
+boardEl.addEventListener('pointerup', e => {
+  if (!sw) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  doMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+});
+boardEl.addEventListener('pointercancel', () => { sw = null; });
+
+// ---------- 시작 ----------
+function begin(g, sc, w){
+  N = LV[level].n; buildWeights(); buildBoard();
+  grid = g || new Array(N * N).fill(0); score = sc || 0; won = !!w; over = false; undos = []; hints = 0; playing = true; busy = false;
+  setup.hidden = true; endLayer.hidden = true; $('arrow').hidden = true;
+  if (!g) { spawn(); spawn(); setStatus(`같은 숫자를 합쳐 ${LV[level].goal}을 만들어 보세요`, ''); }
+  else { renderAll(); setStatus(`이어서 해요 · ${score.toLocaleString()}점`, 'happy'); }
+  save(); sync();
+}
+const levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('2048-settings', {});
+levelSeg.set(saved.l || 2);
+function updateCont(){
+  const sv = MG.load('2048-save', {})[levelSeg.get()];
+  const has = !!sv && sv.score > 0;
+  $('contBtn').hidden = !has;
+  if (has) $('contBtn').textContent = `이어서 하기 · ${sv.score.toLocaleString()}점 · 최대 ${Math.max(...sv.g)}`;
+  $('startBtn').textContent = has ? '처음부터 시작' : '시작하기';
+  $('startBtn').classList.toggle('p', !has);
+  $('startBtn').style.marginTop = has ? '8px' : '';
+}
+$('levelSeg').addEventListener('click', () => setTimeout(updateCont));
+updateCont();
+$('startBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('2048-settings', { l: level }); clearSave(); begin(); });
+$('contBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('2048-settings', { l: level }); const sv = MG.load('2048-save', {})[level]; begin(sv.g.slice(), sv.score, sv.won); });
+function openSetup(){
+  if (busy) return;
+  updateCont(); endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+let lastW = 0;
+const ro = new ResizeObserver(() => { const w = boardEl.clientWidth; if (Math.abs(w - lastW) > 2) { lastW = w; tiles.forEach((el, i) => tileStyle(el, grid[i])); } });
+ro.observe(boardEl);
+N = 4; buildBoard(); sync();
+}
+</script>
+</body>
+</html>

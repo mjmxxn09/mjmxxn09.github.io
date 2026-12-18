@@ -151,6 +151,7 @@ pwa:
     # shares the same domain name as the current website.
     deny_paths:
       # - "/example"  # URLs match `<SITE_URL>/example/*` will not be cached by the PWA
+      - "/mini-games" # 미니게임은 자체 웹앱(서비스 워커)으로 따로 저장
 
 paginate: 10
 

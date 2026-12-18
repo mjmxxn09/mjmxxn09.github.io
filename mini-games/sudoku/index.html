@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스도쿠</title>
+<meta name="claude:search" content="9×9 칸에 1부터 9까지 숫자를 가로줄·세로줄·3×3 네모마다 겹치지 않게 채우는 스도쿠 퍼즐. 초급·중급·상급 문제를 매번 새로 만들며 모두 답이 하나뿐이고, 메모, 겹치는 숫자 표시, 한 수 무르기, 논리로 다음 칸을 알려 주는 힌트, 진행 저장, 최고 기록이 있습니다. 넘버 플레이스 숫자 퍼즐입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+.counts{display:flex;gap:16px;font-size:17px;justify-content:flex-end;margin:-4px 0 10px}
+.counts span{display:flex;align-items:center;gap:6px}
+.counts svg{width:18px;height:18px}
+.sgrid{max-width:500px;margin:0 auto;aspect-ratio:1;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));background:#4a3a42;border:2px solid #4a3a42;border-radius:12px;overflow:hidden;gap:1px;user-select:none;-webkit-user-select:none}
+.sc{border:0;padding:0;background:#fff;color:#d9587a;font:400 clamp(16px,5.4vw,28px)/1 "Jua",sans-serif;display:flex;align-items:center;justify-content:center;position:relative}
+.sc.g{color:#3f2f36}
+.sc.c3{margin-right:1px}.sc.r3{margin-bottom:1px}
+.sc.area{background:#fbf1f4}
+.sc.same{background:#f8d9e2}
+.sc.sel{background:#f6c3d1}
+.sc.bad{color:#e0574f;background:#ffe6e3}
+.sc.hl{box-shadow:inset 0 0 0 3px #f2a900}
+.sc .nt{position:absolute;inset:2px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font:400 clamp(8px,2vw,11px)/1 "Jua",sans-serif;color:#9a8a90}
+.sc .nt i{font-style:normal;display:flex;align-items:center;justify-content:center}
+.np{max-width:500px;margin:12px auto 0;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+.np button{min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:400 22px/1 "Jua",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.np button small{font:12px/1 "Gowun Dodum",sans-serif;color:var(--mute)}
+.np button.done{opacity:.35}
+.tools2{max-width:500px;margin:8px auto 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tools2 button{min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:400 16px "Jua",sans-serif}
+.tools2 button[aria-pressed=true]{border-color:var(--pink);background:color-mix(in srgb,var(--pink) 12%,var(--card));color:#d9587a}
+.making{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-family:"Jua",sans-serif}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">스도쿠</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">난이도를 골라 주세요</span></div>
+  <div class="counts j">
+    <span title="걸린 시간"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7v4l2.5 2M8 2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><b id="time">0:00</b></span>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="sgrid" id="grid" role="grid" aria-label="스도쿠 판"></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 문제</h2>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt col j" data-v="1" aria-pressed="true">초급<small>빈칸 적게</small></button>
+          <button class="opt col j" data-v="2" aria-pressed="false">중급<small>보통</small></button>
+          <button class="opt col j" data-v="3" aria-pressed="false">상급<small>빈칸 많이</small></button>
+        </div>
+        <p class="hint">가로줄, 세로줄, 굵은 선 3×3 네모 안에 1~9가 한 번씩만 들어가요.</p>
+        <button id="contBtn" class="btn p go j" hidden>이어서 하기</button>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 문제 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endNext" class="btn p j">다음 문제</button>
+          <button id="endNew" class="btn j">난이도 바꾸기</button>
+        </div>
+        <button id="endLook" class="link">판 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="np" id="np"></div>
+  <div class="tools2">
+    <button id="memoBtn" class="j" aria-pressed="false">메모: 꺼짐</button>
+    <button id="eraseBtn" class="j">지우기</button>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 문제</button>
+  </div>
+  <p class="note">숫자 키로 입력 · 화살표로 이동 · N 메모 · 힌트를 쓴 문제는 최고 기록에 남지 않아요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const LV = { 1: { name: '초급', clues: 40 }, 2: { name: '중급', clues: 32 }, 3: { name: '상급', clues: 26 } };
+const ROW = i => (i / 9) | 0, COL = i => i % 9, BOX = i => ((ROW(i) / 3) | 0) * 3 + ((COL(i) / 3) | 0);
+const PEERS = Array.from({ length: 81 }, (_, i) => {
+  const s = new Set();
+  for (let j = 0; j < 81; j++) if (j !== i && (ROW(j) === ROW(i) || COL(j) === COL(i) || BOX(j) === BOX(i))) s.add(j);
+  return [...s];
+});
+const UNITS = [];
+for (let k = 0; k < 9; k++) {
+  UNITS.push({ name: `${k + 1}번째 가로줄`, cells: [...Array(9)].map((_, c) => k * 9 + c) });
+  UNITS.push({ name: `${k + 1}번째 세로줄`, cells: [...Array(9)].map((_, r) => r * 9 + k) });
+  UNITS.push({ name: '이 3×3 네모', cells: [...Array(9)].map((_, t) => (((k / 3) | 0) * 3 + ((t / 3) | 0)) * 9 + (k % 3) * 3 + (t % 3)) });
+}
+
+// ---------- 풀이·문제 만들기 ----------
+function candMask(g, i){ let m = 0x3fe; for (const j of PEERS[i]) if (g[j]) m &= ~(1 << g[j]); return m; }
+const bits = m => { const out = []; for (let d = 1; d <= 9; d++) if (m & (1 << d)) out.push(d); return out; };
+function countSolutions(g, limit){
+  let best = -1, bestM = 0, bestN = 10;
+  for (let i = 0; i < 81; i++) if (!g[i]) {
+    const m = candMask(g, i); let n = 0; for (let x = m; x; x &= x - 1) n++;
+    if (!n) return 0;
+    if (n < bestN) { bestN = n; best = i; bestM = m; if (n === 1) break; }
+  }
+  if (best < 0) return 1;
+  let total = 0;
+  for (const d of bits(bestM)) { g[best] = d; total += countSolutions(g, limit - total); if (total >= limit) break; }
+  g[best] = 0;
+  return total;
+}
+function fillRandom(g){
+  let best = -1, bestM = 0, bestN = 10;
+  for (let i = 0; i < 81; i++) if (!g[i]) {
+    const m = candMask(g, i); let n = 0; for (let x = m; x; x &= x - 1) n++;
+    if (!n) return false;
+    if (n < bestN) { bestN = n; best = i; bestM = m; }
+  }
+  if (best < 0) return true;
+  const ds = bits(bestM).sort(() => Math.random() - 0.5);
+  for (const d of ds) { g[best] = d; if (fillRandom(g)) return true; }
+  g[best] = 0; return false;
+}
+function makePuzzle(clues){
+  const sol = new Array(81).fill(0); fillRandom(sol);
+  let bestP = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const p = sol.slice(), order = [...Array(81).keys()].sort(() => Math.random() - 0.5);
+    let left = 81;
+    for (const i of order) {
+      if (left <= clues) break;
+      const keep = p[i]; p[i] = 0;
+      if (countSolutions(p.slice(), 2) !== 1) p[i] = keep; else left--;
+    }
+    if (!bestP || left < bestP.left) bestP = { p, left };
+    if (left <= clues) break;
+  }
+  return { puzzle: bestP.p, solution: sol };
+}
+
+// ---------- 상태 ----------
+const $ = id => document.getElementById(id);
+const gridEl = $('grid'), setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+let level = 1, puzzle = [], sol = [], val = [], notes = [], sel = -1, memo = false, playing = false, over = false;
+let undos = [], hints = 0, hl = -1, t0 = 0, elapsed = 0, timer = 0;
+
+gridEl.innerHTML = [...Array(81)].map((_, i) => `<button class="sc${COL(i) % 3 === 2 && COL(i) < 8 ? ' c3' : ''}${ROW(i) % 3 === 2 && ROW(i) < 8 ? ' r3' : ''}" data-i="${i}" aria-label="${ROW(i) + 1}행 ${COL(i) + 1}열"></button>`).join('');
+const cellEls = [...gridEl.children];
+$('np').innerHTML = [1,2,3,4,5,6,7,8,9].map(d => `<button data-d="${d}">${d}<small></small></button>`).join('');
+const npEls = [...$('np').children];
+
+function conflicts(){
+  const bad = new Set();
+  for (let i = 0; i < 81; i++) if (val[i]) for (const j of PEERS[i]) if (val[j] === val[i]) { bad.add(i); bad.add(j); }
+  return bad;
+}
+function render(){
+  const bad = conflicts(), sv = sel >= 0 ? val[sel] : 0;
+  cellEls.forEach((el, i) => {
+    let cls = 'sc' + (COL(i) % 3 === 2 && COL(i) < 8 ? ' c3' : '') + (ROW(i) % 3 === 2 && ROW(i) < 8 ? ' r3' : '');
+    if (puzzle[i]) cls += ' g';
+    if (sel >= 0) {
+      if (i === sel) cls += ' sel';
+      else if (sv && val[i] === sv) cls += ' same';
+      else if (ROW(i) === ROW(sel) || COL(i) === COL(sel) || BOX(i) === BOX(sel)) cls += ' area';
+    }
+    if (bad.has(i) && !puzzle[i]) cls += ' bad';
+    if (i === hl) cls += ' hl';
+    el.className = cls;
+    if (val[i]) el.textContent = val[i];
+    else if (notes[i]) el.innerHTML = '<span class="nt">' + [1,2,3,4,5,6,7,8,9].map(d => `<i>${notes[i] & (1 << d) ? d : ''}</i>`).join('') + '</span>';
+    else el.textContent = '';
+  });
+  const cnt = new Array(10).fill(0); val.forEach(v => cnt[v]++);
+  npEls.forEach((b, k) => { const d = k + 1; b.classList.toggle('done', cnt[d] >= 9); b.querySelector('small').textContent = cnt[d] >= 9 ? '' : 9 - cnt[d]; });
+  undoBtn.disabled = !playing || over || !undos.length;
+  hintBtn.disabled = !playing || over;
+  $('memoBtn').setAttribute('aria-pressed', memo);
+  $('memoBtn').textContent = memo ? '메모: 켜짐' : '메모: 꺼짐';
+  $('meta').textContent = playing ? LV[level].name + (hints ? ` · 힌트 ${hints}` : '') : '';
+}
+function setStatus(text, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = mood == null ? '' : MG.faceSVG(1, mood);
+  $('status').classList.toggle('win', !!win);
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function startTimer(){ clearInterval(timer); t0 = performance.now() - elapsed * 1000; timer = setInterval(() => { elapsed = Math.floor((performance.now() - t0) / 1000); $('time').textContent = fmt(elapsed); }, 250); }
+
+// ---------- 입력 ----------
+function snap(){ undos.push({ v: val.slice(), n: notes.slice() }); if (undos.length > 300) undos.shift(); }
+function input(d){
+  if (!playing || over) return;
+  if (sel < 0) { setStatus('숫자를 넣을 칸을 먼저 눌러서 골라 주세요', 'think'); return; }
+  if (puzzle[sel]) { setStatus('검은 숫자는 처음부터 있던 숫자라 바꿀 수 없어요', 'think'); flash(sel); return; }
+  hl = -1;
+  if (memo && !val[sel]) {
+    snap(); notes[sel] ^= 1 << d;
+  } else {
+    snap();
+    if (val[sel] === d) val[sel] = 0;
+    else { val[sel] = d; notes[sel] = 0; for (const j of PEERS[sel]) notes[j] &= ~(1 << d); }
+  }
+  render(); save(); check();
+}
+function erase(){
+  if (!playing || over) return;
+  if (sel < 0) { setStatus('지울 칸을 먼저 눌러서 골라 주세요', 'think'); return; }
+  if (puzzle[sel]) { setStatus('검은 숫자는 처음부터 있던 숫자라 지울 수 없어요. 분홍 숫자만 지울 수 있어요', 'think'); flash(sel); return; }
+  if (!val[sel] && !notes[sel]) { setStatus('이 칸은 이미 비어 있어요', ''); return; }
+  snap(); val[sel] = 0; notes[sel] = 0; hl = -1;
+  setStatus('지웠어요', ''); render(); save();
+}
+function flash(i){
+  const el = cellEls[i];
+  el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 220 });
+}
+function check(){
+  if (val.some((v, i) => v !== sol[i])) {
+    if (!val.includes(0)) setStatus('칸을 다 채웠는데 틀린 곳이 있어요. 빨간 숫자를 찾아보세요', 'think');
+    return;
+  }
+  over = true; clearInterval(timer); clearSave();
+  const best = MG.load('sudoku-best', {});
+  let sub = `${fmt(elapsed)} 걸렸어요`;
+  if (!hints) {
+    if (!best[level] || elapsed < best[level]) { best[level] = elapsed; MG.save('sudoku-best', best); sub += ' · 새 최고 기록!'; }
+    else sub += ` · 최고 기록 ${fmt(best[level])}`;
+  } else sub += ` · 힌트 ${hints}번을 써서 기록에는 남지 않아요`;
+  const solved = MG.load('sudoku-solved', {}); solved[level] = (solved[level] || 0) + 1; MG.save('sudoku-solved', solved);
+  sel = -1; render();
+  setStatus('다 풀었어요!', 'happy', true);
+  $('endFace').innerHTML = MG.face(1, 'happy'); $('endTitle').textContent = '다 풀었어요!'; $('endSub').textContent = sub;
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 600);
+}
+gridEl.addEventListener('click', e => {
+  const el = e.target.closest('.sc'); if (!el || !playing) return;
+  sel = +el.dataset.i; hl = -1; render();
+});
+$('np').addEventListener('click', e => { const b = e.target.closest('button'); if (b) input(+b.dataset.d); });
+$('memoBtn').addEventListener('click', () => { memo = !memo; render(); });
+$('eraseBtn').addEventListener('click', erase);
+window.addEventListener('keydown', e => {
+  if (!playing || over || !setup.hidden) return;
+  if (/^[1-9]$/.test(e.key)) { input(+e.key); return; }
+  if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { erase(); return; }
+  if (e.key === 'n' || e.key === 'N') { memo = !memo; render(); return; }
+  const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.key];
+  if (mv) { e.preventDefault(); if (sel < 0) sel = 40; else { const n = sel + mv; if (n >= 0 && n < 81 && !(Math.abs(mv) === 1 && ROW(n) !== ROW(sel))) sel = n; } render(); }
+});
+
+function undo(){
+  if (!undos.length || over) return;
+  const u = undos.pop(); val = u.v; notes = u.n; hl = -1;
+  setStatus('한 수 되돌렸어요', ''); render(); save();
+}
+undoBtn.addEventListener('click', undo);
+
+// ---------- 힌트 ----------
+hintBtn.addEventListener('click', () => {
+  if (!playing || over) return;
+  hints++;
+  // 1) 틀린 숫자부터
+  const wrong = val.findIndex((v, i) => v && !puzzle[i] && v !== sol[i]);
+  if (wrong >= 0) { snap(); val[wrong] = 0; sel = wrong; hl = wrong; setStatus('표시한 칸의 숫자가 틀렸어요. 지워 두었어요', 'think'); render(); save(); return; }
+  // 2) 들어갈 수 있는 숫자가 하나뿐인 칸
+  for (let i = 0; i < 81; i++) if (!val[i]) {
+    const c = bits(candMask(val, i));
+    if (c.length === 1) { place(i, c[0], `가로·세로·네모를 보면 이 칸엔 ${c[0]}만 들어갈 수 있어요`); return; }
+  }
+  // 3) 한 줄·네모 안에서 그 숫자가 갈 곳이 한 칸뿐인 경우
+  for (const u of UNITS) for (let d = 1; d <= 9; d++) {
+    if (u.cells.some(i => val[i] === d)) continue;
+    const spots = u.cells.filter(i => !val[i] && (candMask(val, i) & (1 << d)));
+    if (spots.length === 1) { place(spots[0], d, `${u.name}에서 ${d}가 들어갈 곳은 이 칸뿐이에요`); return; }
+  }
+  // 4) 그래도 없으면 답 하나 알려 주기
+  const empty = val.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  const i = empty[(Math.random() * empty.length) | 0];
+  place(i, sol[i], `이 칸은 ${sol[i]}이에요`);
+});
+function place(i, d, msg){
+  snap(); val[i] = d; notes[i] = 0; for (const j of PEERS[i]) notes[j] &= ~(1 << d);
+  sel = i; hl = i; setStatus(msg, 'happy'); render(); save(); check();
+}
+
+// ---------- 저장·시작 ----------
+function save(){ if (!playing || over) return; const all = MG.load('sudoku-save', {}); all[level] = { p: puzzle, s: sol, v: val, n: notes, t: elapsed, h: hints }; MG.save('sudoku-save', all); }
+function clearSave(){ const all = MG.load('sudoku-save', {}); delete all[level]; MG.save('sudoku-save', all); }
+function begin(sv){
+  setup.hidden = true; endLayer.hidden = true;
+  if (sv) { puzzle = sv.p; sol = sv.s; val = sv.v; notes = sv.n; elapsed = sv.t; hints = sv.h; }
+  else {
+    const { puzzle: p, solution: s } = makePuzzle(LV[level].clues);
+    puzzle = p; sol = s; val = p.slice(); notes = new Array(81).fill(0); elapsed = 0; hints = 0;
+  }
+  undos = []; sel = -1; hl = -1; over = false; playing = true; memo = false;
+  $('time').textContent = fmt(elapsed); startTimer();
+  setStatus(sv ? '이어서 풀어요' : `빈칸 ${puzzle.filter(v => !v).length}개를 채워 보세요`, sv ? 'happy' : '');
+  render(); save();
+}
+function startNew(){
+  setStatus('문제를 만드는 중…', 'think'); setup.hidden = true;
+  setTimeout(() => begin(null), 30);
+}
+const levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('sudoku-settings', {});
+if (saved.l) levelSeg.set(saved.l);
+function updateCont(){
+  const sv = MG.load('sudoku-save', {})[levelSeg.get()];
+  const has = !!sv;
+  $('contBtn').hidden = !has;
+  if (has) $('contBtn').textContent = `이어서 하기 · 빈칸 ${sv.v.filter(v => !v).length}개 남음 · ${fmt(sv.t)}`;
+  $('startBtn').textContent = has ? '새 문제로 시작' : '시작하기';
+  $('startBtn').classList.toggle('p', !has);
+  $('startBtn').style.marginTop = has ? '8px' : '';
+}
+$('levelSeg').addEventListener('click', () => setTimeout(updateCont));
+updateCont();
+$('startBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('sudoku-settings', { l: level }); startNew(); });
+$('contBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('sudoku-settings', { l: level }); begin(MG.load('sudoku-save', {})[level]); });
+$('endNext').addEventListener('click', startNew);
+function openSetup(){
+  save(); updateCont(); endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(timer); save(); }
+  else if (playing && !over) startTimer();
+});
+window.addEventListener('pagehide', save);
+puzzle = new Array(81).fill(0); val = puzzle.slice(); notes = puzzle.slice(); render();
+}
+</script>
+</body>
+</html>

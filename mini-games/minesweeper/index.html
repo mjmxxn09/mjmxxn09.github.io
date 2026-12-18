@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지뢰찾기</title>
+<meta name="claude:search" content="브라우저에서 하는 지뢰찾기 퍼즐. 초급 9×9, 중급 16×16, 상급 30×16 판에서 숫자를 단서로 지뢰가 없는 칸을 모두 엽니다. 첫 칸은 항상 안전하고, 깃발 모드, 한 수 무르기, 논리로 안전한 칸을 알려 주는 힌트, 최고 기록이 있습니다. 파스텔 하늘색 칸의 간결한 마인스위퍼입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+main{max-width:760px}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.mode{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
+.mode button{min-height:38px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--mute);font-size:15px}
+.mode button[aria-pressed=true]{background:var(--pink);color:#fff}
+.counts{display:flex;gap:16px;font-size:17px}
+.counts span{display:flex;align-items:center;gap:6px}
+.counts svg{width:18px;height:18px}
+.boardBox{overflow-x:auto;border-radius:14px;background:#dfe6f3;padding:8px;min-height:240px}
+#grid{display:grid;gap:2px;margin:0 auto;width:max-content;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.c{width:var(--s);height:var(--s);border:0;padding:0;border-radius:calc(var(--s)*.18);background:#b9c6e0;font:var(--f)/1 "Jua",sans-serif;display:flex;align-items:center;justify-content:center;color:#3f2f36}
+.c:hover:not(.o){background:#aab9d8}
+.c.o{background:#fff;cursor:default}
+.c.boom{background:#f2708f}
+.c.bad{background:#ffe0e8}
+.c.hl{box-shadow:0 0 0 3px #f2a900 inset}
+.c svg{width:68%;height:68%;pointer-events:none}
+.n1{color:#4c7be0}.n2{color:#3fa36b}.n3{color:#e0574f}.n4{color:#7a5bd1}.n5{color:#c2752b}.n6{color:#2a9aa3}.n7{color:#3f2f36}.n8{color:#8a8a8a}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">지뢰찾기</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">난이도를 골라 주세요</span></div>
+
+  <div class="tools">
+    <div class="mode" role="group" aria-label="누르면 할 일">
+      <button id="mOpen" class="j" aria-pressed="true">열기</button>
+      <button id="mFlag" class="j" aria-pressed="false">깃발</button>
+    </div>
+    <div class="counts j">
+      <span title="남은 지뢰"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v15M6 3l9 3.5L6 10" stroke="#f2708f" stroke-width="2" fill="#f2708f" stroke-linejoin="round" stroke-linecap="round"/></svg><b id="left">0</b></span>
+      <span title="걸린 시간"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7v4l2.5 2M8 2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><b id="time">0:00</b></span>
+    </div>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="boardBox"><div id="grid" role="grid" aria-label="지뢰찾기 판"></div></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt col j" data-v="1" aria-pressed="true">초급<small>9×9 · 지뢰 10</small></button>
+          <button class="opt col j" data-v="2" aria-pressed="false">중급<small>16×16 · 지뢰 40</small></button>
+          <button class="opt col j" data-v="3" aria-pressed="false">상급<small>30×16 · 지뢰 99</small></button>
+        </div>
+        <p class="hint">처음 여는 칸은 항상 안전해요. 길게 누르거나 오른쪽 클릭하면 깃발을 꽂아요.</p>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endUndo" class="btn j">무르기</button>
+          <button id="endNew" class="btn p j">새 게임</button>
+        </div>
+        <button id="endLook" class="link">판 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">숫자는 주변 8칸에 있는 지뢰 수예요 · 힌트나 무르기를 쓴 판은 최고 기록에 남지 않아요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const LEVELS = { 1: { c: 9, r: 9, m: 10, name: '초급' }, 2: { c: 16, r: 16, m: 40, name: '중급' }, 3: { c: 30, r: 16, m: 99, name: '상급' } };
+const FLAG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v15M6 3l9 3.5L6 10" stroke="#f2708f" stroke-width="2.2" fill="#f2708f" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const MINE = '<svg viewBox="0 0 20 20" aria-hidden="true"><g stroke="#3d3646" stroke-width="2" stroke-linecap="round"><path d="M10 2.5v15M2.5 10h15M4.7 4.7l10.6 10.6M15.3 4.7L4.7 15.3"/></g><circle cx="10" cy="10" r="5.2" fill="#3d3646"/><circle cx="8.3" cy="8.3" r="1.4" fill="#fff" opacity=".7"/></svg>';
+const CROSS = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="#e0574f" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+const $ = id => document.getElementById(id);
+const grid = $('grid'), setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+let level = 1, R = 9, C = 9, M = 10;
+let mine, open, flag, num, started = false, over = false, playing = false, lost = -1;
+let snaps = [], tainted = false, hl = -1, flagMode = false, t0 = 0, elapsed = 0, timer = 0;
+
+const nb = i => {
+  const r = (i / C) | 0, c = i % C, out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dr && !dc) continue;
+    const rr = r + dr, cc = c + dc;
+    if (rr >= 0 && rr < R && cc >= 0 && cc < C) out.push(rr * C + cc);
+  }
+  return out;
+};
+
+function newBoard(){
+  const L = LEVELS[level];
+  const narrow = $('wrap').clientWidth < 560;
+  // 상급은 좁은 화면에서 세로로 세움
+  if (level === 3 && narrow) { C = L.r; R = L.c; } else { C = L.c; R = L.r; }
+  M = L.m;
+  mine = new Uint8Array(R * C); open = new Uint8Array(R * C); flag = new Uint8Array(R * C); num = new Uint8Array(R * C);
+  started = false; over = false; lost = -1; snaps = []; tainted = false; hl = -1;
+  stopTimer(); elapsed = 0;
+  build();
+}
+function plant(safe){
+  const ban = new Set([safe, ...nb(safe)]);
+  const pool = [];
+  for (let i = 0; i < R * C; i++) if (!ban.has(i)) pool.push(i);
+  for (let k = 0; k < M; k++) {
+    const j = k + Math.floor(Math.random() * (pool.length - k));
+    [pool[k], pool[j]] = [pool[j], pool[k]];
+    mine[pool[k]] = 1;
+  }
+  for (let i = 0; i < R * C; i++) num[i] = nb(i).reduce((n, j) => n + mine[j], 0);
+}
+
+// ---------- 화면 ----------
+function cellSize(){
+  const w = $('wrap').clientWidth - 16;
+  return Math.max(18, Math.min(40, Math.floor((w - (C - 1) * 2) / C)));
+}
+function build(){
+  const s = cellSize();
+  grid.style.setProperty('--s', s + 'px');
+  grid.style.setProperty('--f', Math.round(s * 0.62) + 'px');
+  grid.style.gridTemplateColumns = `repeat(${C}, ${s}px)`;
+  grid.innerHTML = Array.from({ length: R * C }, (_, i) => `<button class="c" data-i="${i}" aria-label="칸"></button>`).join('');
+  paint();
+}
+function paint(){
+  const cells = grid.children;
+  for (let i = 0; i < cells.length; i++) {
+    const el = cells[i];
+    let cls = 'c', html = '';
+    if (open[i]) {
+      cls += ' o';
+      if (mine[i]) { html = MINE; if (i === lost) cls += ' boom'; }
+      else if (num[i]) { html = num[i]; cls += ' n' + num[i]; }
+    } else if (over && lost >= 0 && mine[i] && !flag[i]) { html = MINE; cls += ' o'; }
+    else if (flag[i]) {
+      if (over && lost >= 0 && !mine[i]) { html = CROSS; cls += ' bad'; }
+      else html = FLAG;
+    }
+    if (i === hl) cls += ' hl';
+    if (el.className !== cls) el.className = cls;
+    if (el.innerHTML !== String(html)) el.innerHTML = html;
+  }
+  let f = 0; for (let i = 0; i < flag.length; i++) f += flag[i];
+  $('left').textContent = M - f;
+  undoBtn.disabled = !playing || !snaps.length;
+  $('endUndo').disabled = undoBtn.disabled;
+  hintBtn.disabled = !playing || over;
+  $('meta').textContent = playing ? LEVELS[level].name + (tainted ? ' · 연습' : '') : '';
+}
+function setStatus(text, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = mood == null ? '' : MG.faceSVG(1, mood);
+  $('status').classList.toggle('win', !!win);
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function startTimer(){
+  t0 = performance.now() - elapsed * 1000;
+  timer = setInterval(() => { elapsed = Math.floor((performance.now() - t0) / 1000); $('time').textContent = fmt(elapsed); }, 250);
+}
+function stopTimer(){ clearInterval(timer); timer = 0; $('time').textContent = fmt(elapsed); }
+
+// ---------- 동작 ----------
+function snap(){
+  snaps.push({ open: open.slice(), flag: flag.slice() });
+  if (snaps.length > 300) snaps.shift();
+}
+function flood(i){
+  const stack = [i];
+  while (stack.length) {
+    const k = stack.pop();
+    if (open[k] || flag[k]) continue;
+    open[k] = 1;
+    if (!mine[k] && num[k] === 0) for (const j of nb(k)) if (!open[j]) stack.push(j);
+  }
+}
+function reveal(i){
+  if (over || open[i] || flag[i]) return;
+  if (!started) { plant(i); started = true; startTimer(); }
+  snap();
+  hl = -1;
+  if (mine[i]) { open[i] = 1; boom(i); return; }
+  flood(i);
+  check();
+}
+function chord(i){
+  if (over || !open[i] || !num[i]) return;
+  const ns = nb(i), f = ns.filter(j => flag[j]).length;
+  if (f !== num[i]) return;
+  const todo = ns.filter(j => !open[j] && !flag[j]);
+  if (!todo.length) return;
+  snap(); hl = -1;
+  let hit = -1;
+  for (const j of todo) { if (mine[j]) { open[j] = 1; if (hit < 0) hit = j; } else flood(j); }
+  if (hit >= 0) { boom(hit); return; }
+  check();
+}
+function toggleFlag(i){
+  if (over || open[i]) return;
+  snap(); hl = -1;
+  flag[i] ^= 1;
+  paint();
+}
+function boom(i){
+  over = true; lost = i; stopTimer();
+  setStatus('펑! 지뢰를 밟았어요', 'sad');
+  $('endFace').innerHTML = MG.face(1, 'sad');
+  $('endTitle').textContent = '펑! 지뢰를 밟았어요';
+  $('endSub').textContent = '무르기로 바로 전으로 돌아갈 수 있어요';
+  paint();
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 700);
+}
+function check(){
+  let closed = 0;
+  for (let i = 0; i < R * C; i++) if (!open[i] && !mine[i]) closed++;
+  if (closed) { setStatus('숫자를 단서로 안전한 칸을 열어 보세요', ''); paint(); return; }
+  over = true; stopTimer();
+  for (let i = 0; i < R * C; i++) if (mine[i]) flag[i] = 1;
+  const best = MG.load('mine-best', {});
+  let sub = `${fmt(elapsed)} 만에 모두 찾았어요`;
+  if (!tainted) {
+    if (!best[level] || elapsed < best[level]) { best[level] = elapsed; MG.save('mine-best', best); sub += ' · 새 최고 기록!'; }
+    else sub += ` · 최고 기록 ${fmt(best[level])}`;
+  } else sub += ' · 힌트·무르기를 써서 기록에는 남지 않아요';
+  setStatus('지뢰를 모두 찾았어요!', 'happy', true);
+  $('endFace').innerHTML = MG.face(1, 'happy');
+  $('endTitle').textContent = '다 찾았어요!';
+  $('endSub').textContent = sub;
+  paint();
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 600);
+}
+
+// ---------- 힌트: 숫자로 확실히 알 수 있는 칸 찾기 ----------
+function deduce(){
+  const known = new Int8Array(R * C); // 1 안전, 2 지뢰
+  let changed = true, guard = 0;
+  while (changed && guard++ < 50) {
+    changed = false;
+    const cons = [];
+    for (let i = 0; i < R * C; i++) {
+      if (!open[i] || mine[i] || !num[i]) continue;
+      const unk = [], ns = nb(i); let need = num[i];
+      for (const j of ns) { if (open[j]) continue; if (known[j] === 2) need--; else if (known[j] !== 1) unk.push(j); }
+      if (!unk.length) continue;
+      if (need === 0) { for (const j of unk) { known[j] = 1; changed = true; } continue; }
+      if (need === unk.length) { for (const j of unk) { known[j] = 2; changed = true; } continue; }
+      cons.push({ s: unk, n: need });
+    }
+    if (changed) continue;
+    for (const a of cons) for (const b of cons) {
+      if (a === b || a.s.length >= b.s.length) continue;
+      if (!a.s.every(x => b.s.includes(x))) continue;
+      const rest = b.s.filter(x => !a.s.includes(x)), n = b.n - a.n;
+      if (n === 0) for (const j of rest) { if (!known[j]) { known[j] = 1; changed = true; } }
+      else if (n === rest.length) for (const j of rest) { if (!known[j]) { known[j] = 2; changed = true; } }
+    }
+  }
+  return known;
+}
+function hint(){
+  if (!playing || over) return;
+  if (!started) {
+    hl = ((R / 2) | 0) * C + ((C / 2) | 0);
+    setStatus('처음 여는 칸은 어디든 안전해요. 가운데부터 열어 볼까요?', 'happy'); paint(); return;
+  }
+  tainted = true;
+  const known = deduce();
+  let safe = -1, bomb = -1;
+  for (let i = 0; i < R * C; i++) {
+    if (open[i]) continue;
+    if (known[i] === 1 && !flag[i] && safe < 0) safe = i;
+    if (known[i] === 2 && !flag[i] && bomb < 0) bomb = i;
+  }
+  if (safe >= 0) { hl = safe; setStatus('표시한 칸은 숫자로 보면 안전해요', 'happy'); }
+  else if (bomb >= 0) { hl = bomb; setStatus('표시한 칸은 확실히 지뢰예요. 깃발을 꽂아 보세요', 'think'); }
+  else {
+    const wrong = [];
+    for (let i = 0; i < R * C; i++) if (flag[i] && !mine[i]) wrong.push(i);
+    if (wrong.length) { hl = wrong[0]; setStatus('표시한 깃발은 잘못 꽂혔어요', 'think'); }
+    else {
+      const pool = [];
+      for (let i = 0; i < R * C; i++) if (!open[i] && !mine[i]) pool.push(i);
+      hl = pool[(Math.random() * pool.length) | 0];
+      setStatus('숫자만으로는 알 수 없어서, 안전한 칸 하나를 몰래 알려 줄게요', 'happy');
+    }
+  }
+  paint();
+}
+
+// ---------- 입력 ----------
+let pressT = 0, longFired = false;
+function act(i, asFlag){
+  if (!playing || over) return;
+  if (open[i]) { chord(i); return; }
+  if (asFlag) toggleFlag(i); else reveal(i);
+}
+grid.addEventListener('click', e => {
+  const el = e.target.closest('.c'); if (!el) return;
+  if (longFired) { longFired = false; return; }
+  act(+el.dataset.i, flagMode);
+});
+grid.addEventListener('contextmenu', e => {
+  const el = e.target.closest('.c'); if (!el) return;
+  e.preventDefault();
+  if (playing && !over && !open[+el.dataset.i]) toggleFlag(+el.dataset.i);
+});
+grid.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  const el = e.target.closest('.c'); if (!el) return;
+  longFired = false;
+  clearTimeout(pressT);
+  pressT = setTimeout(() => {
+    const i = +el.dataset.i;
+    if (playing && !over && !open[i]) { longFired = true; flagMode ? reveal(i) : toggleFlag(i); if (navigator.vibrate) try { navigator.vibrate(20); } catch (x) {} }
+  }, 420);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) grid.addEventListener(ev, () => clearTimeout(pressT));
+
+function setMode(f){
+  flagMode = f;
+  $('mOpen').setAttribute('aria-pressed', !f);
+  $('mFlag').setAttribute('aria-pressed', f);
+}
+$('mOpen').addEventListener('click', () => setMode(false));
+$('mFlag').addEventListener('click', () => setMode(true));
+
+function undo(){
+  if (!snaps.length) return;
+  const s = snaps.pop();
+  open = s.open; flag = s.flag;
+  tainted = true; hl = -1; endLayer.hidden = true;
+  if (over && lost >= 0) { over = false; lost = -1; startTimer(); }
+  setStatus('한 수 되돌렸어요', '');
+  paint();
+}
+undoBtn.addEventListener('click', undo);
+$('endUndo').addEventListener('click', undo);
+hintBtn.addEventListener('click', hint);
+
+const levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('mine-settings', {});
+if (saved.l) levelSeg.set(saved.l);
+$('startBtn').addEventListener('click', () => {
+  level = levelSeg.get();
+  MG.save('mine-settings', { l: level });
+  playing = true;
+  newBoard();
+  setup.hidden = true; endLayer.hidden = true;
+  setMode(false);
+  setStatus('아무 칸이나 눌러 시작하세요', '');
+  paint();
+});
+function openSetup(){
+  endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+
+let lastW = 0;
+const ro = new ResizeObserver(() => {
+  const w = $('wrap').clientWidth;
+  if (Math.abs(w - lastW) < 2) return; lastW = w;
+  const s = cellSize();
+  grid.style.setProperty('--s', s + 'px');
+  grid.style.setProperty('--f', Math.round(s * 0.62) + 'px');
+  grid.style.gridTemplateColumns = `repeat(${C}, ${s}px)`;
+});
+ro.observe($('wrap'));
+newBoard();
+}
+</script>
+</body>
+</html>

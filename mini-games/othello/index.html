@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오델로</title>
+<meta name="claude:search" content="컴퓨터와 두는 오델로 게임. 시작할 때 흑 또는 백과 초급·중급·상급 난이도를 고르고, 연두색 8×8 판에 얼굴이 그려진 돌을 놓아 상대 돌을 사이에 끼워 뒤집습니다. 둘 수 있는 자리가 점으로 표시되고, 한 수 무르기와 힌트 버튼이 있습니다. 리버시라고도 부르는 보드게임입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+canvas{display:block;width:100%;height:auto;border-radius:14px;touch-action:manipulation}
+.score{display:flex;gap:14px;align-items:center;font-size:15px;color:var(--ink)}
+.score span{display:flex;align-items:center;gap:5px}
+.score svg{width:18px;height:18px}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">오델로</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">돌 색과 난이도를 골라 주세요</span></div>
+  <div class="wrap" id="wrap">
+    <canvas id="cv" aria-label="오델로 판"></canvas>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">내 돌</div>
+        <div class="seg two" id="colorSeg">
+          <button class="opt j" data-v="1" aria-pressed="true"><span class="ico" data-p="1"></span>흑</button>
+          <button class="opt j" data-v="2" aria-pressed="false"><span class="ico" data-p="2"></span>백</button>
+        </div>
+        <p class="hint">흑이 먼저 둬요</p>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt j" data-v="1" aria-pressed="true">초급</button>
+          <button class="opt j" data-v="2" aria-pressed="false">중급</button>
+          <button class="opt j" data-v="3" aria-pressed="false">상급</button>
+        </div>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endUndo" class="btn j">무르기</button>
+          <button id="endNew" class="btn p j">새 게임</button>
+        </div>
+        <button id="endLook" class="link">판 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">상대 돌을 내 돌 사이에 끼우면 뒤집혀요 · 돌이 더 많은 쪽이 이겨요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const N = 8, CELLS = 64;
+const LEVEL_NAME = { 1: '초급', 2: '중급', 3: '상급' };
+const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+
+// ---------- 규칙 ----------
+function flips(b, i, p){
+  if (b[i]) return [];
+  const o = 3 - p, r0 = i >> 3, c0 = i & 7, out = [];
+  for (const [dr, dc] of DIRS) {
+    let r = r0 + dr, c = c0 + dc; const line = [];
+    while (r >= 0 && r < N && c >= 0 && c < N && b[r*8 + c] === o) { line.push(r*8 + c); r += dr; c += dc; }
+    if (line.length && r >= 0 && r < N && c >= 0 && c < N && b[r*8 + c] === p) out.push(...line);
+  }
+  return out;
+}
+function legal(b, p){
+  const out = [];
+  for (let i = 0; i < CELLS; i++) if (!b[i] && flips(b, i, p).length) out.push(i);
+  return out;
+}
+function apply(b, i, p){
+  const f = flips(b, i, p);
+  b[i] = p; for (const j of f) b[j] = p;
+  return f;
+}
+function count(b){
+  let x = 0, y = 0;
+  for (let i = 0; i < CELLS; i++) { if (b[i] === 1) x++; else if (b[i] === 2) y++; }
+  return [x, y];
+}
+
+// ---------- 컴퓨터 ----------
+const W = [
+  100,-20, 10,  5,  5, 10,-20,100,
+  -20,-50, -2, -2, -2, -2,-50,-20,
+   10, -2, -1, -1, -1, -1, -2, 10,
+    5, -2, -1, -1, -1, -1, -2,  5,
+    5, -2, -1, -1, -1, -1, -2,  5,
+   10, -2, -1, -1, -1, -1, -2, 10,
+  -20,-50, -2, -2, -2, -2,-50,-20,
+  100,-20, 10,  5,  5, 10,-20,100];
+const CORNERS = [[0,[1,8,9]],[7,[6,15,14]],[56,[57,48,49]],[63,[62,55,54]]];
+function evaluate(b, p){
+  const o = 3 - p; let s = 0;
+  for (let i = 0; i < CELLS; i++) if (b[i]) s += b[i] === p ? W[i] : -W[i];
+  for (const [c, adj] of CORNERS) if (b[c]) for (const j of adj) if (b[j]) s += (b[j] === p ? -W[j] : W[j]) * 0.8 + (b[j] === p ? 4 : -4);
+  const mp = legal(b, p).length, mo = legal(b, o).length;
+  s += (mp - mo) * 6;
+  return s;
+}
+let deadline = 0, nodes = 0;
+const TIMEOUT = {};
+function search(b, depth, alpha, beta, p, passed){
+  if ((++nodes & 1023) === 0 && performance.now() > deadline) throw TIMEOUT;
+  const o = 3 - p;
+  const moves = legal(b, p);
+  if (!moves.length) {
+    if (passed || !legal(b, o).length) { const [x, y] = count(b); const d = p === 1 ? x - y : y - x; return d * 1000; }
+    return -search(b, depth, -beta, -alpha, o, true);
+  }
+  if (depth === 0) return evaluate(b, p);
+  moves.sort((a, c) => W[c] - W[a]);
+  let best = -Infinity;
+  for (const i of moves) {
+    const nb = b.slice(); apply(nb, i, p);
+    const v = -search(nb, depth - 1, -beta, -alpha, o, false);
+    if (v > best) best = v;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+function bestMove(b, p, maxDepth, ms){
+  const moves = legal(b, p);
+  if (moves.length === 1) return moves[0];
+  const empties = b.reduce((n, v) => n + (v ? 0 : 1), 0);
+  deadline = performance.now() + ms;
+  let best = moves.slice().sort((a, c) => W[c] - W[a])[0];
+  const limit = empties <= 12 ? Math.max(maxDepth, empties) : maxDepth;
+  for (let d = 1; d <= limit; d++) {
+    try {
+      let bd = -Infinity, bm = best, alpha = -Infinity;
+      const order = [best, ...moves.filter(m => m !== best)];
+      for (const i of order) {
+        const nb = b.slice(); apply(nb, i, p);
+        const v = -search(nb, d - 1, -Infinity, -alpha, 3 - p, false);
+        if (v > bd) { bd = v; bm = i; }
+        if (v > alpha) alpha = v;
+      }
+      best = bm;
+      if (d >= empties) break;
+    } catch (e) { if (e !== TIMEOUT) throw e; break; }
+  }
+  return best;
+}
+function aiMove(b, p, level){
+  const moves = legal(b, p);
+  if (level === 1) {
+    // 초급: 많이 뒤집는 자리를 좋아하지만 자리의 가치는 잘 모름
+    let best = moves[0], bs = -Infinity;
+    for (const i of moves) {
+      const s = flips(b, i, p).length + Math.random() * 3 + (W[i] === 100 && Math.random() < 0.5 ? 5 : 0);
+      if (s > bs) { bs = s; best = i; }
+    }
+    return best;
+  }
+  if (level === 2) return bestMove(b, p, 2, 300);
+  return bestMove(b, p, 7, 900);
+}
+
+// ---------- 화면 ----------
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+document.querySelectorAll('.ico').forEach(el => el.innerHTML = MG.faceSVG(+el.dataset.p, ''));
+
+let board = new Int8Array(CELLS), turn = 1, human = 1, level = 1, playing = false, over = false, thinking = false;
+let snaps = [], last = -1, hint = -1, hover = -1, hintsUsed = 0, flipped = [], flipAt = 0;
+let size = 600, pad = 14, cell = 70;
+
+function resize(){
+  const w = $('wrap').clientWidth, dpr = window.devicePixelRatio || 1;
+  size = w; pad = Math.max(10, size * 0.025);
+  cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
+  cv.style.height = size + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cell = (size - pad * 2) / N;
+  draw();
+}
+const center = i => [pad + (i & 7) * cell + cell / 2, pad + (i >> 3) * cell + cell / 2];
+
+function disc(x, y, p, alpha, mood, scaleX){
+  const r = cell * 0.4;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y); ctx.scale(scaleX, 1);
+  ctx.fillStyle = 'rgba(40,80,50,.18)';
+  ctx.beginPath(); ctx.arc(0, r * 0.12, r, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = p === 1 ? '#3d3646' : '#fffaf3'; ctx.fill();
+  if (p === 2) { ctx.strokeStyle = '#e6d3c4'; ctx.lineWidth = Math.max(1, r * 0.08); ctx.stroke(); }
+  if (r >= 9) {
+    const e = p === 1 ? '#ffffff' : '#4a2f3a', ex = r * 0.33;
+    ctx.fillStyle = e; ctx.strokeStyle = e; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.2, r * 0.1);
+    if (mood === 'happy') {
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * ex, r * 0.08, r * 0.13, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    } else {
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * ex, 0, r * 0.12, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.fillStyle = 'rgba(255,143,171,.7)';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.58, r * 0.3, r * 0.15, r * 0.1, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(0, r * 0.18, r * 0.15, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+  }
+  ctx.restore();
+}
+function draw(){
+  ctx.fillStyle = '#b9dcc0'; ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#94c39f'; ctx.lineWidth = 1;
+  for (let k = 0; k <= N; k++) {
+    const t = pad + k * cell;
+    ctx.beginPath(); ctx.moveTo(pad, t); ctx.lineTo(size - pad, t); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(t, pad); ctx.lineTo(t, size - pad); ctx.stroke();
+  }
+  ctx.fillStyle = '#7fb38c';
+  for (const [r, c] of [[2,2],[2,6],[6,2],[6,6]]) { ctx.beginPath(); ctx.arc(pad + c * cell, pad + r * cell, Math.max(2.5, cell * 0.05), 0, Math.PI * 2); ctx.fill(); }
+  const win = over ? (() => { const [x, y] = count(board); return x > y ? 1 : y > x ? 2 : 0; })() : 0;
+  const t = Math.min(1, (performance.now() - flipAt) / 260);
+  for (let i = 0; i < CELLS; i++) if (board[i]) {
+    const [x, y] = center(i);
+    let sx = 1, p = board[i];
+    if (t < 1 && flipped.includes(i)) { sx = Math.abs(Math.cos(t * Math.PI)); if (t < 0.5) p = 3 - p; sx = Math.max(sx, 0.06); }
+    disc(x, y, p, 1, win && board[i] === win ? 'happy' : '', sx);
+  }
+  if (canPlay()) {
+    ctx.fillStyle = 'rgba(40,90,55,.28)';
+    for (const i of legal(board, human)) {
+      const [x, y] = center(i);
+      if (i === hover) disc(x, y, human, 0.4, '', 1);
+      else { ctx.beginPath(); ctx.arc(x, y, cell * 0.1, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  if (last >= 0 && !over) {
+    const [x, y] = center(last);
+    ctx.strokeStyle = '#f2708f'; ctx.lineWidth = Math.max(2, cell * 0.045);
+    ctx.beginPath(); ctx.arc(x, y, cell * 0.45, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (hint >= 0) {
+    const [x, y] = center(hint);
+    disc(x, y, human, 0.5, 'happy', 1);
+    ctx.strokeStyle = '#f2a900'; ctx.lineWidth = Math.max(2, cell * 0.06);
+    ctx.setLineDash([cell * 0.1, cell * 0.07]);
+    ctx.beginPath(); ctx.arc(x, y, cell * 0.46, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (t < 1) requestAnimationFrame(draw);
+}
+
+const canPlay = () => playing && !over && !thinking && turn === human;
+const colorName = p => p === 1 ? '흑' : '백';
+function setStatus(text, p, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = p ? MG.faceSVG(p, mood) : '';
+  $('status').classList.toggle('win', !!win);
+}
+function refresh(){
+  undoBtn.disabled = !playing || thinking || !snaps.length;
+  $('endUndo').disabled = undoBtn.disabled;
+  hintBtn.disabled = !canPlay();
+  const meta = $('meta');
+  if (playing) {
+    const [x, y] = count(board);
+    meta.innerHTML = `<span class="score"><span>${MG.faceSVG(1, '')}${x}</span><span>${MG.faceSVG(2, '')}${y}</span><span>${LEVEL_NAME[level]}</span></span>`;
+  } else meta.textContent = '';
+  draw();
+}
+
+function doMove(i, p){
+  flipped = apply(board, i, p); flipAt = performance.now();
+  last = i; hint = -1; turn = 3 - p;
+}
+function finish(){
+  over = true;
+  const [x, y] = count(board), mine = human === 1 ? x : y, theirs = human === 1 ? y : x;
+  const kind = mine > theirs ? 'win' : mine < theirs ? 'lose' : 'draw';
+  MG.record('reversi', level, kind === 'win' ? 'w' : kind === 'lose' ? 'l' : 'd');
+  const face = $('endFace');
+  if (kind === 'win') { setStatus(`이겼어요! ${mine} : ${theirs}`, human, 'happy', true); face.innerHTML = MG.face(human, 'happy'); $('endTitle').textContent = '이겼어요!'; }
+  else if (kind === 'lose') { setStatus(`컴퓨터가 이겼어요 ${mine} : ${theirs}`, 3 - human, 'happy', true); face.innerHTML = MG.face(human, 'sad'); $('endTitle').textContent = '아쉽게 졌어요'; }
+  else { setStatus(`무승부예요 ${mine} : ${theirs}`, human, ''); face.innerHTML = MG.face(human, ''); $('endTitle').textContent = '무승부예요'; }
+  $('endSub').textContent = `내 돌 ${mine}개 · 컴퓨터 돌 ${theirs}개`;
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 700);
+}
+// 차례 진행: 둘 곳이 없으면 패스, 둘 다 없으면 끝
+function advance(){
+  if (!legal(board, turn).length) {
+    if (!legal(board, 3 - turn).length) { finish(); refresh(); return; }
+    const passer = turn; turn = 3 - turn;
+    if (passer === human) {
+      setStatus('둘 곳이 없어서 차례를 넘겨요', human, 'sad'); refresh();
+      setTimeout(aiTurn, 900); return;
+    }
+    setStatus('컴퓨터가 둘 곳이 없어요. 한 번 더 두세요', human, 'happy'); refresh(); return;
+  }
+  if (turn === human) { setStatus(`내 차례예요 (${colorName(human)})`, human, ''); refresh(); }
+  else aiTurn();
+}
+function aiTurn(){
+  if (over || turn === human) return;
+  thinking = true; setStatus('컴퓨터가 생각 중…', 3 - human, 'think'); refresh();
+  setTimeout(() => {
+    const i = aiMove(board, 3 - human, level);
+    thinking = false;
+    doMove(i, 3 - human);
+    advance(); refresh();
+  }, level === 3 ? 60 : 420);
+}
+
+function cellAt(e){
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (size / r.width) - pad, y = (e.clientY - r.top) * (size / r.height) - pad;
+  const c = Math.floor(x / cell), rr = Math.floor(y / cell);
+  if (c < 0 || c >= N || rr < 0 || rr >= N) return -1;
+  return rr * 8 + c;
+}
+cv.addEventListener('click', e => {
+  if (!canPlay()) return;
+  const i = cellAt(e);
+  if (i < 0 || !flips(board, i, human).length) return;
+  snaps.push({ board: board.slice(), turn, last });
+  doMove(i, human);
+  advance(); refresh();
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const i = cellAt(e);
+  if (i !== hover) { hover = i; draw(); }
+});
+cv.addEventListener('pointerleave', () => { hover = -1; draw(); });
+
+function undo(){
+  if (thinking || !snaps.length) return;
+  const s = snaps.pop();
+  board = s.board; turn = s.turn; last = s.last;
+  over = false; hint = -1; flipped = []; endLayer.hidden = true;
+  setStatus(`내 차례예요 (${colorName(human)})`, human, ''); refresh();
+}
+undoBtn.addEventListener('click', undo);
+$('endUndo').addEventListener('click', undo);
+hintBtn.addEventListener('click', () => {
+  if (!canPlay()) return;
+  hintBtn.disabled = true; setStatus('좋은 자리를 찾는 중…', human, 'think');
+  setTimeout(() => {
+    hint = bestMove(board, human, 7, 700); hintsUsed++;
+    setStatus('반짝이는 자리는 어때요?', human, 'happy'); refresh();
+  }, 30);
+});
+
+const colorSeg = MG.seg($('colorSeg')), levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('reversi-settings', {});
+if (saved.c) colorSeg.set(saved.c);
+if (saved.l) levelSeg.set(saved.l);
+
+function reset(){
+  board = new Int8Array(CELLS);
+  board[27] = 2; board[28] = 1; board[35] = 1; board[36] = 2;
+  turn = 1; snaps = []; last = -1; hint = -1; flipped = []; hintsUsed = 0; over = false; thinking = false;
+}
+reset();
+$('startBtn').addEventListener('click', () => {
+  human = colorSeg.get(); level = levelSeg.get();
+  MG.save('reversi-settings', { c: human, l: level });
+  reset(); playing = true;
+  setup.hidden = true; endLayer.hidden = true;
+  if (human === 1) setStatus('내 차례예요 (흑) — 먼저 두세요', 1, '');
+  refresh();
+  if (human === 2) aiTurn();
+});
+function openSetup(){
+  if (thinking) return;
+  endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+
+const ro = new ResizeObserver(resize); ro.observe($('wrap'));
+resize(); refresh();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>만칼라</title>
+<meta name="claude:search" content="컴퓨터와 두는 만칼라(칼라) 게임. 먼저 둘지 나중에 둘지와 초급·중급·상급 난이도를 고르고, 구멍 6개씩 놓인 판에서 씨앗을 한 칸씩 나눠 담으며 내 창고에 더 많이 모으면 이깁니다. 창고에서 끝나면 한 번 더, 빈 구멍에서 끝나면 맞은편 씨앗을 잡는 규칙이 있고, 무르기와 힌트 버튼이 있습니다. 씨앗 뿌리기 보드게임입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+.board{background:#e9c79a;border-radius:22px;padding:14px 10px;display:grid;grid-template-columns:minmax(0,1.25fr) repeat(6,minmax(0,1fr)) minmax(0,1.25fr);grid-template-rows:auto auto;gap:8px 6px;box-shadow:inset 0 -4px 0 #d8ad78}
+.who{grid-column:1/-1;display:flex;justify-content:space-between;font-size:14px;color:#7a5634;padding:0 6px}
+.store{grid-row:span 2;border-radius:999px;background:#d9b07c;box-shadow:inset 0 3px 6px rgba(110,70,30,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 4px;min-height:180px}
+.store b{font:400 26px/1 "Jua",sans-serif;color:#5b3c1f}
+.store small{font-size:12px;color:#7a5634}
+.store .seeds{max-width:100%;justify-content:center}
+.store.mine{box-shadow:inset 0 3px 6px rgba(110,70,30,.25),0 0 0 3px #f2708f}
+.pit{position:relative;aspect-ratio:1;border:0;border-radius:50%;background:#d9b07c;box-shadow:inset 0 3px 6px rgba(110,70,30,.28);display:flex;align-items:center;justify-content:center;padding:14%;color:#5b3c1f;transition:transform .1s}
+.pit:disabled{cursor:default}
+.pit.can:hover{transform:translateY(-2px);background:#dcb685}
+.pit.can{box-shadow:inset 0 3px 6px rgba(110,70,30,.28),0 0 0 2px #fff8}
+.pit.last{box-shadow:inset 0 3px 6px rgba(110,70,30,.28),0 0 0 3px #f2708f}
+.pit.hint{box-shadow:inset 0 3px 6px rgba(110,70,30,.28),0 0 0 3px #f2a900}
+.pit.flash{background:#f6d6a8}
+.seeds{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;align-content:center;max-width:100%}
+.seeds i{width:var(--d,7px);height:var(--d,7px);border-radius:50%;flex:none}
+.cnt{position:absolute;bottom:-3px;right:-2px;min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:#fff;color:#5b3c1f;font:400 14px/22px "Jua",sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.top .cnt{bottom:auto;top:-3px}
+@media(max-width:480px){.board{padding:10px 6px;gap:6px 4px}.store{min-height:140px}.store b{font-size:20px}.cnt{min-width:18px;height:18px;font-size:12px;line-height:18px}}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">만칼라</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">순서와 난이도를 골라 주세요</span></div>
+  <div class="wrap" id="wrap">
+    <div class="board" id="board"></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">내 순서</div>
+        <div class="seg two" id="orderSeg">
+          <button class="opt j" data-v="1" aria-pressed="true">먼저 두기</button>
+          <button class="opt j" data-v="2" aria-pressed="false">나중에 두기</button>
+        </div>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt j" data-v="1" aria-pressed="true">초급</button>
+          <button class="opt j" data-v="2" aria-pressed="false">중급</button>
+          <button class="opt j" data-v="3" aria-pressed="false">상급</button>
+        </div>
+        <p class="hint">아래 줄 구멍 6개와 오른쪽 창고가 내 자리예요.</p>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endUndo" class="btn j">무르기</button>
+          <button id="endNew" class="btn p j">새 게임</button>
+        </div>
+        <button id="endLook" class="link">판 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">구멍을 누르면 씨앗을 오른쪽으로 하나씩 나눠 담아요 · 내 창고에서 끝나면 한 번 더 · 내 빈 구멍에서 끝나면 맞은편 씨앗을 잡아요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+// 0~5 내 구멍(왼→오), 6 내 창고, 7~12 컴퓨터 구멍(오→왼), 13 컴퓨터 창고
+const ME = 0, AI = 1, STORE = [6, 13], PITS = [[0,1,2,3,4,5],[7,8,9,10,11,12]];
+const LEVEL_NAME = { 1: '초급', 2: '중급', 3: '상급' };
+const SEED_COLORS = ['#f2708f', '#6fbf99', '#6a9be8', '#f2b33d', '#a685e2', '#ffffff'];
+
+// ---------- 규칙 ----------
+function sow(b, who, pit){
+  let n = b[pit]; b[pit] = 0; let i = pit; const path = [];
+  while (n > 0) {
+    i = (i + 1) % 14;
+    if (i === STORE[1 - who]) continue;
+    b[i]++; n--; path.push(i);
+  }
+  let captured = 0;
+  if (PITS[who].includes(i) && b[i] === 1 && b[12 - i] > 0) {
+    captured = b[12 - i] + 1;
+    b[STORE[who]] += captured; b[i] = 0; b[12 - i] = 0;
+  }
+  const extra = i === STORE[who];
+  const over = finishIfDone(b);
+  return { path, last: i, extra: extra && !over, captured, over };
+}
+function finishIfDone(b){
+  const e0 = PITS[0].every(i => !b[i]), e1 = PITS[1].every(i => !b[i]);
+  if (!e0 && !e1) return false;
+  for (const w of [0, 1]) for (const i of PITS[w]) { b[STORE[w]] += b[i]; b[i] = 0; }
+  return true;
+}
+const legal = (b, who) => PITS[who].filter(i => b[i] > 0);
+
+// ---------- 컴퓨터 ----------
+let deadline = 0, nodes = 0; const TIMEOUT = {};
+function evaluate(b, who){
+  const o = 1 - who;
+  let side = 0; for (const i of PITS[who]) side += b[i]; for (const i of PITS[o]) side -= b[i];
+  return (b[STORE[who]] - b[STORE[o]]) * 4 + side;
+}
+function search(b, who, depth, alpha, beta){
+  if ((++nodes & 2047) === 0 && performance.now() > deadline) throw TIMEOUT;
+  const moves = legal(b, who);
+  if (!moves.length || depth === 0) return evaluate(b, who);
+  let best = -Infinity;
+  for (const m of moves) {
+    const nb = b.slice(), r = sow(nb, who, m);
+    let v;
+    if (r.over) v = (nb[STORE[who]] - nb[STORE[1 - who]]) * 1000;
+    else if (r.extra) v = search(nb, who, depth - 1, alpha, beta);
+    else v = -search(nb, 1 - who, depth - 1, -beta, -alpha);
+    if (v > best) best = v;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+function bestMove(b, who, maxDepth, ms){
+  const moves = legal(b, who);
+  if (moves.length === 1) return moves[0];
+  deadline = performance.now() + ms;
+  let best = moves[moves.length - 1];
+  for (let d = 1; d <= maxDepth; d++) {
+    try {
+      let bv = -Infinity, bm = best, alpha = -Infinity;
+      for (const m of [best, ...moves.filter(x => x !== best)]) {
+        const nb = b.slice(), r = sow(nb, who, m);
+        const v = r.over ? (nb[STORE[who]] - nb[STORE[1 - who]]) * 1000
+          : r.extra ? search(nb, who, d - 1, alpha, Infinity) : -search(nb, 1 - who, d - 1, -Infinity, -alpha);
+        if (v > bv) { bv = v; bm = m; }
+        if (v > alpha) alpha = v;
+      }
+      best = bm;
+    } catch (e) { if (e !== TIMEOUT) throw e; break; }
+  }
+  return best;
+}
+function aiMove(b, lv){
+  const moves = legal(b, AI);
+  if (lv === 1) {
+    // 초급: 한 번 더 둘 수 있는 자리를 가끔 알아보고, 나머지는 아무 데나
+    const extra = moves.filter(m => m + b[m] === 13);
+    if (extra.length && Math.random() < 0.5) return extra[0];
+    return moves[(Math.random() * moves.length) | 0];
+  }
+  if (lv === 2) return bestMove(b, AI, 3, 400);
+  return bestMove(b, AI, 14, 800);
+}
+
+// ---------- 화면 ----------
+const $ = id => document.getElementById(id);
+const boardEl = $('board'), setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+let b = [], turn = ME, first = ME, level = 1, playing = false, over = false, busy = false, snaps = [], last = -1, hint = -1;
+
+boardEl.innerHTML =
+  '<div class="who j"><span>컴퓨터 창고</span><span>내 창고</span></div>' +
+  `<div class="store" id="s13" style="grid-column:1;grid-row:2/4"><small>컴퓨터</small><b>0</b><div class="seeds"></div></div>` +
+  [12, 11, 10, 9, 8, 7].map((i, k) => `<button class="pit top" id="p${i}" data-i="${i}" style="grid-column:${k + 2};grid-row:2" disabled aria-label="컴퓨터 구멍"><span class="seeds"></span><span class="cnt"></span></button>`).join('') +
+  `<div class="store mine" id="s6" style="grid-column:8;grid-row:2/4"><small>나</small><b>0</b><div class="seeds"></div></div>` +
+  [0, 1, 2, 3, 4, 5].map((i, k) => `<button class="pit" id="p${i}" data-i="${i}" style="grid-column:${k + 2};grid-row:3" aria-label="내 구멍 ${k + 1}"><span class="seeds"></span><span class="cnt"></span></button>`).join('');
+
+function seedsHTML(n, max){
+  let h = '';
+  for (let k = 0; k < Math.min(n, max); k++) h += `<i style="background:${SEED_COLORS[k % SEED_COLORS.length]}"></i>`;
+  return h;
+}
+function render(flash = -1){
+  const pitW = $('p0').clientWidth, d = Math.max(5, Math.min(9, Math.round(pitW / 6)));
+  boardEl.style.setProperty('--d', d + 'px');
+  for (let i = 0; i < 14; i++) {
+    if (i === 6 || i === 13) {
+      const el = $('s' + i);
+      el.querySelector('b').textContent = b[i];
+      el.querySelector('.seeds').innerHTML = seedsHTML(b[i], 24);
+      continue;
+    }
+    const el = $('p' + i);
+    el.querySelector('.seeds').innerHTML = seedsHTML(b[i], 12);
+    el.querySelector('.cnt').textContent = b[i];
+    const mine = i < 6, can = mine && canPlay() && b[i] > 0;
+    el.disabled = !can;
+    el.className = 'pit' + (mine ? '' : ' top') + (can ? ' can' : '') + (i === last && !busy ? ' last' : '') + (i === hint ? ' hint' : '') + (i === flash ? ' flash' : '');
+  }
+  undoBtn.disabled = !playing || busy || !snaps.length;
+  $('endUndo').disabled = undoBtn.disabled;
+  hintBtn.disabled = !canPlay();
+  $('meta').textContent = playing ? `${LEVEL_NAME[level]} · 나 ${b[6]} : ${b[13]} 컴퓨터` : '';
+}
+const canPlay = () => playing && !over && !busy && turn === ME;
+function setStatus(text, p, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = p ? MG.faceSVG(p, mood) : '';
+  $('status').classList.toggle('win', !!win);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// 씨앗을 한 알씩 옮기는 모습을 보여 준 뒤 실제 결과로 맞춤
+async function animateMove(who, pit){
+  busy = true; hint = -1;
+  const after = b.slice(), r = sow(after, who, pit);
+  if (!reduce) {
+    const step = Math.max(70, Math.min(150, 1400 / r.path.length));
+    let n = b[pit]; b[pit] = 0; render(pit);
+    for (const i of r.path) { await sleep(step); b[i]++; n--; render(i); }
+    await sleep(step);
+  }
+  b = after; last = r.last; busy = false;
+  return r;
+}
+async function play(who, pit){
+  const r = await animateMove(who, pit);
+  if (r.over) { finish(); render(); return; }
+  if (r.extra) turn = who; else turn = 1 - who;
+  if (turn === ME) {
+    setStatus(r.extra && who === ME ? '내 창고에서 끝났어요. 한 번 더!' : r.captured && who === AI ? `컴퓨터가 씨앗 ${r.captured}개를 잡았어요. 내 차례예요` : r.captured ? `씨앗 ${r.captured}개를 잡았어요! 컴퓨터 차례예요` : '내 차례예요', 1, r.extra || r.captured && who === ME ? 'happy' : '');
+    render();
+  } else {
+    if (who === ME && r.captured) setStatus(`씨앗 ${r.captured}개를 잡았어요!`, 1, 'happy');
+    render();
+    await sleep(who === ME ? 450 : 250);
+    aiTurn();
+  }
+}
+function aiTurn(){
+  if (over || turn !== AI) return;
+  busy = true;
+  setStatus('컴퓨터가 생각 중…', 2, 'think'); render();
+  setTimeout(async () => {
+    const m = aiMove(b, level);
+    busy = false;
+    if (turn === AI) {
+      await play(AI, m);
+      if (!over && turn === AI) setStatus('컴퓨터 창고에서 끝나서 컴퓨터가 한 번 더 둬요', 2, 'happy');
+    }
+  }, level === 3 ? 80 : 450);
+}
+function finish(){
+  over = true;
+  const mine = b[6], theirs = b[13];
+  const kind = mine > theirs ? 'win' : mine < theirs ? 'lose' : 'draw';
+  MG.record('mancala', level, kind === 'win' ? 'w' : kind === 'lose' ? 'l' : 'd');
+  const face = $('endFace');
+  if (kind === 'win') { setStatus(`이겼어요! ${mine} : ${theirs}`, 1, 'happy', true); face.innerHTML = MG.face(1, 'happy'); $('endTitle').textContent = '이겼어요!'; }
+  else if (kind === 'lose') { setStatus(`컴퓨터가 이겼어요 ${mine} : ${theirs}`, 2, 'happy', true); face.innerHTML = MG.face(1, 'sad'); $('endTitle').textContent = '아쉽게 졌어요'; }
+  else { setStatus(`비겼어요 ${mine} : ${theirs}`, 1, ''); face.innerHTML = MG.face(1, ''); $('endTitle').textContent = '비겼어요'; }
+  $('endSub').textContent = `내 창고 ${mine}개 · 컴퓨터 창고 ${theirs}개`;
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 700);
+}
+
+boardEl.addEventListener('click', e => {
+  const el = e.target.closest('.pit'); if (!el || !canPlay()) return;
+  const i = +el.dataset.i; if (i > 5 || !b[i]) return;
+  snaps.push({ b: b.slice(), last });
+  play(ME, i);
+});
+function undo(){
+  if (busy || !snaps.length) return;
+  const s = snaps.pop();
+  b = s.b; last = s.last; turn = ME; over = false; hint = -1; endLayer.hidden = true;
+  setStatus('내 차례예요', 1, ''); render();
+}
+undoBtn.addEventListener('click', undo);
+$('endUndo').addEventListener('click', undo);
+hintBtn.addEventListener('click', () => {
+  if (!canPlay()) return;
+  hint = bestMove(b, ME, 14, 600);
+  setStatus('반짝이는 구멍은 어때요?', 1, 'happy'); render();
+});
+
+const orderSeg = MG.seg($('orderSeg')), levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('mancala-settings', {});
+if (saved.o) orderSeg.set(saved.o);
+if (saved.l) levelSeg.set(saved.l);
+function reset(){ b = [4,4,4,4,4,4,0,4,4,4,4,4,4,0]; snaps = []; last = -1; hint = -1; over = false; busy = false; }
+reset();
+$('startBtn').addEventListener('click', () => {
+  first = orderSeg.get() === 1 ? ME : AI; level = levelSeg.get();
+  MG.save('mancala-settings', { o: orderSeg.get(), l: level });
+  reset(); playing = true; turn = first;
+  setup.hidden = true; endLayer.hidden = true;
+  if (turn === ME) { setStatus('내 차례예요 — 아래 줄 구멍을 눌러 보세요', 1, ''); render(); }
+  else { render(); aiTurn(); }
+});
+function openSetup(){
+  if (busy) return;
+  endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+const ro = new ResizeObserver(() => render()); ro.observe(boardEl);
+render();
+}
+</script>
+</body>
+</html>

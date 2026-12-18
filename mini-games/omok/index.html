@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오목</title>
+<meta name="claude:search" content="컴퓨터와 두는 오목 게임. 시작할 때 흑 또는 백과 초급·중급·상급 난이도를 고르고, 노란 바둑판에 작은 얼굴이 그려진 돌을 놓아 다섯 개를 먼저 잇는 쪽이 이깁니다. 한 수 무르기와 힌트 버튼이 있고, 바둑판과 버튼 세 개만 있는 간결한 화면입니다. 고모쿠, five in a row와 비슷한 보드게임입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+canvas{display:block;width:100%;height:auto;border-radius:14px;touch-action:manipulation}
+</style>
+</head>
+<body>
+
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">오목</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">돌 색과 난이도를 골라 주세요</span></div>
+  <div class="wrap" id="wrap">
+    <canvas id="cv" aria-label="오목 바둑판"></canvas>
+
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">내 돌</div>
+        <div class="seg two" id="colorSeg">
+          <button class="opt j" data-v="1" aria-pressed="true"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#3d3646"/><circle cx="14" cy="20" r="2.6" fill="#fff"/><circle cx="26" cy="20" r="2.6" fill="#fff"/><circle cx="9.5" cy="26" r="3" fill="#ff8fab" opacity=".7"/><circle cx="30.5" cy="26" r="3" fill="#ff8fab" opacity=".7"/><path d="M17 25q3 3 6 0" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>흑</button>
+          <button class="opt j" data-v="2" aria-pressed="false"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="#fffaf3" stroke="#e6d3c4" stroke-width="2"/><circle cx="14" cy="20" r="2.6" fill="#4a2f3a"/><circle cx="26" cy="20" r="2.6" fill="#4a2f3a"/><circle cx="9.5" cy="26" r="3" fill="#ff8fab" opacity=".7"/><circle cx="30.5" cy="26" r="3" fill="#ff8fab" opacity=".7"/><path d="M17 25q3 3 6 0" stroke="#4a2f3a" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>백</button>
+        </div>
+        <p class="hint">흑이 먼저 둬요</p>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt j" data-v="1" aria-pressed="true">초급</button>
+          <button class="opt j" data-v="2" aria-pressed="false">중급</button>
+          <button class="opt j" data-v="3" aria-pressed="false">상급</button>
+        </div>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endUndo" class="btn j">무르기</button>
+          <button id="endNew" class="btn p j">새 게임</button>
+        </div>
+        <button id="endLook" class="link">판 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">다섯 개를 먼저 이으면 이겨요 · 무르기는 내 수와 컴퓨터 수를 함께 되돌려요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const N = 15, CELLS = N * N;
+const LEVEL_NAME = {1:'초급',2:'중급',3:'상급'};
+const board = new Int8Array(CELLS);
+const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
+
+// ---------- 5칸 창 기반 평가 (증분 계산) ----------
+const WINS = [], cellWins = Array.from({length:CELLS}, () => []);
+for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr,dc] of DIRS) {
+  const er = r + dr*4, ec = c + dc*4;
+  if (er < 0 || er >= N || ec < 0 || ec >= N) continue;
+  const w = [];
+  for (let k = 0; k < 5; k++) w.push((r+dr*k)*N + (c+dc*k));
+  const id = WINS.length; WINS.push(w);
+  for (const i of w) cellWins[i].push(id);
+}
+const cnt = [null, new Uint8Array(WINS.length), new Uint8Array(WINS.length)];
+const WW = [0, 1, 12, 120, 1400, 0];
+let evalScore = 0; // 흑 기준
+const wv = w => { const a = cnt[1][w], b = cnt[2][w]; return b === 0 ? WW[a] : a === 0 ? -WW[b] : 0; };
+
+function place(i, p){
+  board[i] = p; let five = false;
+  for (const w of cellWins[i]) { evalScore -= wv(w); cnt[p][w]++; evalScore += wv(w); if (cnt[p][w] === 5) five = true; }
+  return five;
+}
+function unplace(i){
+  const p = board[i];
+  for (const w of cellWins[i]) { evalScore -= wv(w); cnt[p][w]--; evalScore += wv(w); }
+  board[i] = 0;
+}
+function winLine(i, p){
+  const s = new Set();
+  for (const w of cellWins[i]) if (cnt[p][w] === 5) WINS[w].forEach(x => s.add(x));
+  return [...s];
+}
+
+// ---------- 모양(패턴) 점수 ----------
+const P_FIVE = /11111/, P_OPEN4 = /011110/, P_FOUR = /11110|01111|11011|10111|11101/,
+      P_OPEN3 = /011100|001110|011010|010110/, P_THREE = /11100|00111|11010|01011|10110|01101|10011|11001|10101|01110/,
+      P_OPEN2 = /001100|011000|000110|001010|010100|010010/, P_TWO = /11000|00011|10100|00101|10010|01001|10001|01100|00110|01010/;
+function lineStr(i, p, dr, dc){
+  const r = (i / N) | 0, c = i % N; let s = '';
+  for (let k = -4; k <= 4; k++) {
+    const rr = r + dr*k, cc = c + dc*k;
+    if (rr < 0 || rr >= N || cc < 0 || cc >= N) { s += 'x'; continue; }
+    const v = k === 0 ? p : board[rr*N + cc];
+    s += v === p ? '1' : v === 0 ? '0' : 'x';
+  }
+  return s;
+}
+function pointScore(i, p){
+  let sum = 0, fours = 0, threes = 0;
+  for (const [dr,dc] of DIRS) {
+    const s = lineStr(i, p, dr, dc);
+    if (P_FIVE.test(s)) return 100000;
+    if (P_OPEN4.test(s)) { sum += 10000; continue; }
+    if (P_FOUR.test(s)) { sum += 1500; fours++; continue; }
+    if (P_OPEN3.test(s)) { sum += 1000; threes++; continue; }
+    if (P_THREE.test(s)) { sum += 150; continue; }
+    if (P_OPEN2.test(s)) { sum += 120; continue; }
+    if (P_TWO.test(s)) { sum += 20; continue; }
+    sum += 1;
+  }
+  if (fours >= 2 || (fours && threes)) sum += 8000;
+  else if (threes >= 2) sum += 5000;
+  return sum;
+}
+
+// ---------- 후보 수 ----------
+function nearCells(){
+  const out = [], seen = new Uint8Array(CELLS); let any = false;
+  for (let i = 0; i < CELLS; i++) {
+    if (!board[i]) continue; any = true;
+    const r = (i / N) | 0, c = i % N;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
+      const j = rr*N + cc;
+      if (!board[j] && !seen[j]) { seen[j] = 1; out.push(j); }
+    }
+  }
+  if (!any) out.push(7*N + 7);
+  return out;
+}
+function rankedMoves(p, defW){
+  const o = 3 - p, list = [];
+  for (const i of nearCells()) {
+    const a = pointScore(i, p), d = pointScore(i, o);
+    list.push({ i, a, d, s: a + d * defW });
+  }
+  const win = list.filter(m => m.a >= 100000);
+  if (win.length) return win;
+  const block = list.filter(m => m.d >= 100000);
+  if (block.length) return block;
+  return list.sort((x, y) => y.s - x.s);
+}
+
+// ---------- 탐색 (중급·상급·힌트) ----------
+const WIN_V = 1e7;
+function negamax(depth, alpha, beta, p, k){
+  const o = 3 - p;
+  if (depth === 1) {
+    let best = -Infinity;
+    for (const i of nearCells()) {
+      const five = place(i, p);
+      const v = five ? WIN_V : (p === 1 ? evalScore : -evalScore);
+      unplace(i);
+      if (v > best) best = v;
+      if (best >= WIN_V) break;
+    }
+    return best === -Infinity ? 0 : best;
+  }
+  const moves = rankedMoves(p, 0.9).slice(0, k);
+  if (!moves.length) return 0;
+  let best = -Infinity;
+  for (const m of moves) {
+    const five = place(m.i, p);
+    const v = five ? WIN_V + depth : -negamax(depth - 1, -beta, -alpha, o, k);
+    unplace(m.i);
+    if (v > best) best = v;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+function searchBest(p, depth, kRoot, kIn, only){
+  const moves = only || rankedMoves(p, 0.9);
+  if (moves.length === 1 || moves[0].a >= 100000) return moves[0].i;
+  const top = moves.slice(0, kRoot);
+  let best = top[0].i, bestV = -Infinity, alpha = -Infinity;
+  for (const m of top) {
+    const five = place(m.i, p);
+    const v = five ? WIN_V * 2 : -negamax(depth - 1, -Infinity, -alpha, 3 - p, kIn);
+    unplace(m.i);
+    if (v > bestV) { bestV = v; best = m.i; }
+    if (v > alpha) alpha = v;
+  }
+  return best;
+}
+
+// ---------- 연속 4 필승 수순(VCF) ----------
+function fivePoints(p){
+  const o = 3 - p, out = [];
+  for (let w = 0; w < WINS.length; w++) if (cnt[p][w] === 4 && cnt[o][w] === 0) {
+    for (const c of WINS[w]) if (!board[c] && !out.includes(c)) out.push(c);
+  }
+  return out;
+}
+function fourMoves(p){
+  const o = 3 - p, out = [];
+  for (let w = 0; w < WINS.length; w++) if (cnt[p][w] === 3 && cnt[o][w] === 0) {
+    for (const c of WINS[w]) if (!board[c] && !out.includes(c)) out.push(c);
+  }
+  return out;
+}
+let vcfNodes = 0;
+function vcfRec(p, depth){
+  if (++vcfNodes > 6000 || depth === 0) return -1;
+  const o = 3 - p;
+  if (fivePoints(o).length) return -1;
+  for (const c of fourMoves(p)) {
+    place(c, p);
+    const F = fivePoints(p);
+    let ok = false;
+    if (F.length >= 2) ok = true;
+    else if (F.length === 1) {
+      const f = F[0];
+      const oFive = place(f, o);
+      if (!oFive && !fivePoints(o).length) ok = vcfRec(p, depth - 1) >= 0 || fivePoints(p).length > 0;
+      unplace(f);
+    }
+    unplace(c);
+    if (ok) return c;
+    if (vcfNodes > 6000) return -1;
+  }
+  return -1;
+}
+function vcf(p, depth){ vcfNodes = 0; return vcfRec(p, depth); }
+
+function hardMove(p){
+  const o = 3 - p;
+  const moves = rankedMoves(p, 0.9);
+  if (moves[0].a >= 100000) return moves[0].i;
+  if (moves[0].d >= 100000) return searchBest(p, 6, 10, 8, moves);
+  const mine = vcf(p, 12);
+  if (mine >= 0) return mine;
+  if (vcf(o, 12) >= 0) {
+    const cand = moves.slice(0, 16), safe = [];
+    for (const m of cand) {
+      place(m.i, p);
+      if (vcf(o, 12) < 0) safe.push(m);
+      unplace(m.i);
+    }
+    if (safe.length) return searchBest(p, 6, 10, 8, safe);
+  }
+  return searchBest(p, 6, 10, 8);
+}
+function midMove(p){
+  const o = 3 - p;
+  const moves = rankedMoves(p, 0.95);
+  if (moves[0].a >= 100000 || moves[0].d >= 100000) return moves[0].i;
+  const mine = vcf(p, 10);
+  if (mine >= 0) return mine;
+  if (vcf(o, 10) >= 0) {
+    for (const m of moves.slice(0, 12)) {
+      place(m.i, p); const still = vcf(o, 10) >= 0; unplace(m.i);
+      if (!still) return m.i;
+    }
+  }
+  const topS = moves[0].s, ties = moves.filter(m => m.s >= topS * 0.97);
+  return ties[(Math.random() * ties.length) | 0].i;
+}
+function aiMove(p, level){
+  if (level === 3) return hardMove(p);
+  if (level === 2) return midMove(p);
+  // 초급: 바로 다음 수만 보고 가장 좋은 자리에 둠
+  const ms = rankedMoves(p, 0.95);
+  const topS = ms[0].s, ties = ms.filter(m => m.s >= topS * 0.97);
+  return ties[(Math.random() * ties.length) | 0].i;
+}
+
+// ---------- 얼굴 SVG (상태 말풍선·결과 카드용, 고정 문자열) ----------
+function faceSVG(p, mood){
+  const body = p === 1
+    ? '<circle cx="20" cy="20" r="18" fill="#3d3646"/>'
+    : '<circle cx="20" cy="20" r="17" fill="#fffaf3" stroke="#e6d3c4" stroke-width="2"/>';
+  const e = p === 1 ? '#fff' : '#4a2f3a';
+  let eyes, mouth;
+  if (mood === 'happy') {
+    eyes = `<path d="M11.5 21q2.5-4 5 0M23.5 21q2.5-4 5 0" stroke="${e}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    mouth = `<path d="M16 25q4 5 8 0z" fill="${e}"/>`;
+  } else if (mood === 'sad') {
+    eyes = `<circle cx="14" cy="20" r="2.4" fill="${e}"/><circle cx="26" cy="20" r="2.4" fill="${e}"/><path d="M11 16l5 1.5M29 16l-5 1.5" stroke="${e}" stroke-width="1.6" stroke-linecap="round"/>`;
+    mouth = `<path d="M17 27.5q3-3 6 0" stroke="${e}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+  } else if (mood === 'think') {
+    eyes = `<path d="M11.5 20h5M23.5 20h5" stroke="${e}" stroke-width="2" stroke-linecap="round"/>`;
+    mouth = `<circle cx="21" cy="26" r="1.6" fill="${e}"/>`;
+  } else {
+    eyes = `<circle cx="14" cy="20" r="2.6" fill="${e}"/><circle cx="26" cy="20" r="2.6" fill="${e}"/>`;
+    mouth = `<path d="M17 25q3 3 6 0" stroke="${e}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+  }
+  return body + eyes + '<circle cx="9.5" cy="26" r="3" fill="#ff8fab" opacity=".75"/><circle cx="30.5" cy="26" r="3" fill="#ff8fab" opacity=".75"/>' + mouth;
+}
+
+// ---------- 화면 ----------
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+let human = 1, level = 1, history = [], over = false, thinking = false, hint = -1, hover = -1, line = [], hintsUsed = 0, playing = false;
+let size = 600, pad = 30, cell = 40;
+
+function resize(){
+  const w = $('wrap').clientWidth, dpr = window.devicePixelRatio || 1;
+  size = w; pad = size / (N + 0.6) * 0.8;
+  cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
+  cv.style.height = size + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cell = (size - pad * 2) / (N - 1);
+  draw();
+}
+const pos = i => [pad + (i % N) * cell, pad + ((i / N) | 0) * cell];
+
+function stone(x, y, p, alpha, mood){
+  const r = cell * 0.46;
+  ctx.globalAlpha = alpha;
+  // 그림자
+  ctx.fillStyle = 'rgba(120,80,30,.15)';
+  ctx.beginPath(); ctx.arc(x, y + r*0.12, r, 0, Math.PI*2); ctx.fill();
+  // 몸통
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = p === 1 ? '#3d3646' : '#fffaf3'; ctx.fill();
+  if (p === 2) { ctx.strokeStyle = '#e6d3c4'; ctx.lineWidth = Math.max(1, r*0.1); ctx.stroke(); }
+  if (r >= 8) {
+    const e = p === 1 ? '#ffffff' : '#4a2f3a', ex = r*0.33, ey = y + r*0.02;
+    ctx.fillStyle = e; ctx.strokeStyle = e; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.2, r*0.11);
+    if (mood === 'happy') {
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s*ex, ey + r*0.06, r*0.13, Math.PI*1.1, Math.PI*1.9); ctx.stroke(); }
+    } else {
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s*ex, ey, r*0.13, 0, Math.PI*2); ctx.fill(); }
+    }
+    ctx.fillStyle = 'rgba(255,143,171,.75)';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + s*r*0.58, y + r*0.3, r*0.16, r*0.11, 0, 0, Math.PI*2); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y + r*0.2, r*0.16, Math.PI*0.15, Math.PI*0.85); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function draw(){
+  ctx.fillStyle = '#f7dea6'; ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#d4b07a'; ctx.lineWidth = 1; ctx.lineCap = 'butt';
+  for (let k = 0; k < N; k++) {
+    const t = pad + k * cell;
+    ctx.beginPath(); ctx.moveTo(pad, t); ctx.lineTo(size - pad, t); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(t, pad); ctx.lineTo(t, size - pad); ctx.stroke();
+  }
+  ctx.fillStyle = '#c99f66';
+  for (const [r,c] of [[3,3],[3,11],[7,7],[11,3],[11,11]]) { ctx.beginPath(); ctx.arc(pad + c*cell, pad + r*cell, Math.max(2.5, cell*0.08), 0, Math.PI*2); ctx.fill(); }
+  const won = new Set(line);
+  for (let i = 0; i < CELLS; i++) if (board[i]) { const [x,y] = pos(i); stone(x, y, board[i], 1, won.has(i) ? 'happy' : ''); }
+  if (hover >= 0 && !board[hover] && canPlay()) { const [x,y] = pos(hover); stone(x, y, human, 0.4, ''); }
+  const last = history[history.length - 1];
+  if (last && !line.length) {
+    const [x,y] = pos(last.i);
+    ctx.strokeStyle = '#f2708f'; ctx.lineWidth = Math.max(2, cell*0.06);
+    ctx.beginPath(); ctx.arc(x, y, cell*0.52, 0, Math.PI*2); ctx.stroke();
+  }
+  if (line.length) {
+    ctx.strokeStyle = '#f2708f'; ctx.lineWidth = Math.max(2, cell*0.08);
+    for (const i of line) { const [x,y] = pos(i); ctx.beginPath(); ctx.arc(x, y, cell*0.53, 0, Math.PI*2); ctx.stroke(); }
+  }
+  if (hint >= 0) {
+    const [x,y] = pos(hint);
+    stone(x, y, human, 0.5, 'happy');
+    ctx.strokeStyle = '#f2a900'; ctx.lineWidth = Math.max(2, cell*0.08);
+    ctx.setLineDash([cell*0.14, cell*0.1]);
+    ctx.beginPath(); ctx.arc(x, y, cell*0.55, 0, Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+const turn = () => history.length % 2 === 0 ? 1 : 2;
+const canPlay = () => playing && !over && !thinking && turn() === human;
+const colorName = p => p === 1 ? '흑' : '백';
+
+function setStatus(text, p, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = p ? `<svg viewBox="0 0 40 40" aria-hidden="true">${faceSVG(p, mood)}</svg>` : '';
+  $('status').classList.toggle('win', !!win);
+}
+const myTurn = () => setStatus(`내 차례예요 (${colorName(human)})`, human, '');
+function refresh(){
+  undoBtn.disabled = !playing || thinking || !history.some(m => m.p === human);
+  hintBtn.disabled = !canPlay();
+  $('endUndo').disabled = undoBtn.disabled;
+  $('meta').textContent = playing ? `${LEVEL_NAME[level]} · ${history.length}수` + (hintsUsed ? ` · 힌트 ${hintsUsed}` : '') : '';
+  draw();
+}
+function showEnd(kind){
+  MG.record('omok', level, kind === 'win' ? 'w' : kind === 'lose' ? 'l' : 'd');
+  const face = $('endFace');
+  if (kind === 'win') { face.innerHTML = faceSVG(human, 'happy'); $('endTitle').textContent = '이겼어요!'; $('endSub').textContent = `${LEVEL_NAME[level]} 컴퓨터를 이겼어요. 대단해요!`; }
+  else if (kind === 'lose') { face.innerHTML = faceSVG(human, 'sad'); $('endTitle').textContent = '아쉽게 졌어요'; $('endSub').textContent = '무르기로 다시 도전해 볼까요?'; }
+  else { face.innerHTML = faceSVG(human, ''); $('endTitle').textContent = '무승부예요'; $('endSub').textContent = '판이 가득 찼어요.'; }
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 650);
+}
+
+function play(i, p){
+  history.push({ i, p });
+  hint = -1;
+  if (place(i, p)) {
+    over = true; line = winLine(i, p);
+    if (p === human) { setStatus('이겼어요!', human, 'happy', true); showEnd('win'); }
+    else { setStatus('컴퓨터가 이겼어요', 3 - human, 'happy', true); showEnd('lose'); }
+  } else if (history.length === CELLS) {
+    over = true; setStatus('무승부예요', human, ''); showEnd('draw');
+  }
+  refresh();
+}
+function aiTurn(){
+  if (over || turn() === human) return;
+  thinking = true; setStatus('컴퓨터가 생각 중…', 3 - human, 'think'); refresh();
+  setTimeout(() => {
+    const i = aiMove(3 - human, level);
+    thinking = false;
+    play(i, 3 - human);
+    if (!over) myTurn();
+    refresh();
+  }, level === 3 ? 80 : 420);
+}
+
+function cellAt(e){
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (size / r.width), y = (e.clientY - r.top) * (size / r.height);
+  const c = Math.round((x - pad) / cell), rr = Math.round((y - pad) / cell);
+  if (c < 0 || c >= N || rr < 0 || rr >= N) return -1;
+  return rr * N + c;
+}
+cv.addEventListener('click', e => {
+  if (!canPlay()) return;
+  const i = cellAt(e);
+  if (i < 0 || board[i]) return;
+  play(i, human);
+  if (!over) aiTurn();
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const i = cellAt(e);
+  if (i !== hover) { hover = i; draw(); }
+});
+cv.addEventListener('pointerleave', () => { hover = -1; draw(); });
+
+function undo(){
+  if (thinking) return;
+  while (history.length) {
+    const m = history.pop(); unplace(m.i);
+    if (m.p === human) break;
+  }
+  over = false; line = []; hint = -1; endLayer.hidden = true;
+  myTurn(); refresh();
+}
+undoBtn.addEventListener('click', undo);
+$('endUndo').addEventListener('click', undo);
+hintBtn.addEventListener('click', () => {
+  if (!canPlay()) return;
+  hintBtn.disabled = true; setStatus('좋은 자리를 찾는 중…', human, 'think');
+  setTimeout(() => {
+    hint = hardMove(human); hintsUsed++;
+    setStatus('반짝이는 자리는 어때요?', human, 'happy');
+    refresh();
+  }, 30);
+});
+
+function pick(seg){
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('.opt'); if (!b) return;
+    seg.querySelectorAll('.opt').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+}
+pick($('colorSeg')); pick($('levelSeg'));
+const val = seg => +seg.querySelector('[aria-pressed=true]').dataset.v;
+function preset(seg, v){ seg.querySelectorAll('.opt').forEach(x => x.setAttribute('aria-pressed', x.dataset.v == v)); }
+try {
+  const s = JSON.parse(localStorage.getItem('mg-omok-settings') || '{}');
+  if (s.c) preset($('colorSeg'), s.c);
+  if (s.l) preset($('levelSeg'), s.l);
+} catch (e) {}
+
+$('startBtn').addEventListener('click', () => {
+  human = val($('colorSeg')); level = val($('levelSeg'));
+  try { localStorage.setItem('mg-omok-settings', JSON.stringify({ c: human, l: level })); } catch (e) {}
+  for (const m of history) if (board[m.i]) unplace(m.i);
+  history = []; over = false; line = []; hint = -1; hintsUsed = 0; playing = true; thinking = false;
+  setup.hidden = true; endLayer.hidden = true;
+  if (human === 1) setStatus('내 차례예요 (흑) — 먼저 두세요', 1, '');
+  refresh();
+  if (human === 2) aiTurn();
+});
+function openSetup(){
+  if (thinking) return;
+  endLayer.hidden = true;
+  setup.hidden = false; $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+
+const ro = new ResizeObserver(resize); ro.observe($('wrap'));
+resize(); refresh();
+}
+</script>
+</body>
+</html>

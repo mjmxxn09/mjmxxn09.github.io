@@ -1,0 +1,17 @@
+{
+  "name": "미니게임",
+  "short_name": "미니게임",
+  "description": "오목, 오델로, 지뢰찾기, 스도쿠, 2048 등 12가지 미니게임 모음",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fdf9f7",
+  "theme_color": "#fdf9f7",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

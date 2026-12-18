@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>노노그램</title>
+<meta name="claude:search" content="줄마다 적힌 숫자를 단서로 칸을 칠해 숨은 그림을 완성하는 노노그램 퍼즐. 초급 5×5, 중급 10×10, 상급 15×15 그림 퍼즐(하트, 고양이, 음표, 꽃 등)이 있고, 모두 풀면 무작위 퍼즐이 이어집니다. 칠하기와 X 표시 모드, 끌어서 칠하기, 한 수 무르기, 힌트가 있습니다. 네모로직, 피크로스, 그림 로직과 같은 퍼즐입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.mode{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
+.mode button{min-height:38px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--mute);font-size:15px}
+.mode button[aria-pressed=true]{background:var(--pink);color:#fff}
+.counts{display:flex;gap:16px;font-size:17px}
+.counts span{display:flex;align-items:center;gap:6px}
+.counts svg{width:18px;height:18px}
+.paper{background:#f3ece6;border-radius:14px;padding:10px;min-height:280px;overflow-x:auto}
+#ng{display:grid;margin:0 auto;width:max-content;user-select:none;-webkit-user-select:none;touch-action:none;color:#3f2f36}
+.cc,.rc{font:var(--f)/1.05 "Jua",sans-serif;color:#5b4a52;display:flex}
+.cc{flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:4px;gap:1px}
+.rc{justify-content:flex-end;align-items:center;padding-right:6px;gap:calc(var(--f)*.45)}
+.cc.ok,.rc.ok{color:#c3b4ba}
+.cc.cur,.rc.cur{background:#fbe1e8;border-radius:6px}
+.x{width:var(--s);height:var(--s);background:#fff;border-right:1px solid #e3d8d2;border-bottom:1px solid #e3d8d2;display:flex;align-items:center;justify-content:center}
+.x.b5{border-right:2px solid #b9a7a0}.x.r5{border-bottom:2px solid #b9a7a0}
+.x.f{background:#3d3646}
+.x.m::before{content:"";width:46%;height:46%;background:linear-gradient(45deg,transparent 42%,#f2708f 42%,#f2708f 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#f2708f 42%,#f2708f 58%,transparent 58%)}
+.x.hl{box-shadow:0 0 0 3px #f2a900 inset}
+.done .x.f{background:#f2708f}
+.done .x.m::before{display:none}
+.edge-t{border-top:2px solid #b9a7a0}.edge-l{border-left:2px solid #b9a7a0}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">노노그램</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">난이도를 골라 주세요</span></div>
+
+  <div class="tools">
+    <div class="mode" role="group" aria-label="누르면 할 일">
+      <button id="mPaint" class="j" aria-pressed="true">칠하기</button>
+      <button id="mMark" class="j" aria-pressed="false">X 표시</button>
+    </div>
+    <div class="counts j">
+      <span title="걸린 시간"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7v4l2.5 2M8 2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><b id="time">0:00</b></span>
+    </div>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="paper"><div id="ng" role="grid" aria-label="노노그램 판"></div></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 퍼즐</h2>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt col j" data-v="1" aria-pressed="true">초급<small>5×5</small></button>
+          <button class="opt col j" data-v="2" aria-pressed="false">중급<small>10×10</small></button>
+          <button class="opt col j" data-v="3" aria-pressed="false">상급<small>15×15</small></button>
+        </div>
+        <p class="hint" id="progress"></p>
+        <p class="hint">줄 옆의 숫자는 이어서 칠할 칸 수예요. "2 1"이면 2칸, 한 칸 이상 띄우고 1칸을 칠해요.</p>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 퍼즐 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endNext" class="btn p j">다음 퍼즐</button>
+          <button id="endNew" class="btn j">난이도 바꾸기</button>
+        </div>
+        <button id="endLook" class="link">그림 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="undoBtn" class="btn j" disabled>무르기</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 퍼즐</button>
+  </div>
+  <p class="note">끌어서 여러 칸을 한 번에 칠할 수 있어요 · 오른쪽 클릭하면 X 표시</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+// ---------- 그림 퍼즐 (모두 답이 하나이고 논리로 풀리는지 확인함) ----------
+const PUZZLES = {
+  1: [
+    ['하트', [".#.#.","#####","#####",".###.","..#.."]],
+    ['나무', [".###.","#####",".###.","..#..",".###."]],
+    ['고양이', ["#...#","#####","#.#.#","#####",".###."]],
+    ['우산', [".###.","#####","..#..","..#..",".##.."]],
+    ['별', ["..#..","#####",".###.","##.##","#...#"]],
+    ['버섯', [".###.","#####","#.#.#","..#..",".###."]],
+    ['집', ["..#..",".###.","#####",".#.#.",".###."]]
+  ],
+  2: [
+    ['고양이', ["#........#","##......##","###....###","##########","#..####..#","#.#.##.#.#","##########","###.##.###",".########.","..######.."]],
+    ['음표', ["...#######","...#######","...#.....#","...#.....#","...#.....#",".###...###","####..####","####..####",".##....##.",".........."]],
+    ['물고기', ["..........","....###...","#..######.","##.###.###","#########.","##.#######","#..######.","....###...","..........",".........."]],
+    ['커피잔', ["..#..#....",".#..#.....","..#..#....","..........","#######...","#######.#.","#######..#","#######.#.",".#####....","#########."]],
+    ['로켓', ["....##....","...####...","..##..##..","..#....#..","..##..##..","...####...","..######..",".########.","##.####.##","...#..#..."]],
+    ['토끼', [".##....##.",".##....##.",".##....##.",".########.","##########","##.####.##","##########","####..####",".########.","..######.."]]
+  ],
+  3: [
+    ['웃는 돌', ["....#######....","..###########..",".#############.",".#############.","###############","####.#####.####","####.#####.####","###############","##.#########.##","###.#######.###","####.......####",".#####...#####.",".#############.","..###########..","....#######...."]],
+    ['꽃', [".....#...#.....","....###.###....","....#######....",".##.#######.##.","###############","..###.....###..","..##.......##..","..##.......##..","..###.....###..","###############",".##.#######.##.","....#######....","....###.###....",".....#...#.....","..............."]],
+    ['집', [".......#.......","......###......",".....#####.....","....#######....","...#########...","..###########..",".#############.","###############","..#.........#..","..#.###.###.#..","..#.#.#.#.#.#..","..#.###.###.#..","..#.........#..","..#....###..#..","..#######.###.."]]
+  ]
+};
+const SIZE = { 1: 5, 2: 10, 3: 15 }, LV = { 1: '초급', 2: '중급', 3: '상급' };
+
+// ---------- 줄 풀이 (힌트·무작위 퍼즐 검사용) ----------
+function clueOf(arr){ const out = []; let c = 0; for (const v of arr) { if (v === 1) c++; else if (c) { out.push(c); c = 0; } } if (c) out.push(c); return out; }
+// line: -1 모름, 0 빈칸, 1 칠함 → 확정된 줄(같은 형식) 또는 모순이면 null
+function solveLine(cl, line){
+  const n = line.length, k = cl.length, memo = new Map();
+  const opts = (i, j) => {
+    const L = cl[j], out = [];
+    for (let s = i; s <= n - L; s++) {
+      if (s > i && line[s - 1] === 1) break;
+      let bad = false;
+      for (let x = s; x < s + L; x++) if (line[x] === 0) { bad = true; break; }
+      if (bad) continue;
+      if (s + L < n && line[s + L] === 1) continue;
+      out.push([s, s + L < n ? s + L + 1 : n]);
+    }
+    return out;
+  };
+  const fits = (i, j) => {
+    const key = i * 64 + j;
+    if (memo.has(key)) return memo.get(key);
+    let r;
+    if (j === k) { r = true; for (let x = i; x < n; x++) if (line[x] === 1) { r = false; break; } }
+    else if (i >= n) r = false;
+    else r = opts(i, j).some(([, nx]) => fits(nx, j + 1));
+    memo.set(key, r); return r;
+  };
+  if (!fits(0, 0)) return null;
+  const canF = new Uint8Array(n), canE = new Uint8Array(n), seen = new Set();
+  const walk = (i, j) => {
+    const key = i * 64 + j; if (seen.has(key)) return; seen.add(key);
+    if (j === k) { for (let x = i; x < n; x++) canE[x] = 1; return; }
+    const L = cl[j];
+    for (const [s, nx] of opts(i, j)) {
+      if (!fits(nx, j + 1)) continue;
+      for (let x = i; x < s; x++) canE[x] = 1;
+      for (let x = s; x < s + L; x++) canF[x] = 1;
+      if (s + L < n) canE[s + L] = 1;
+      walk(nx, j + 1);
+    }
+  };
+  walk(0, 0);
+  return Array.from(line, (_, x) => canF[x] && !canE[x] ? 1 : canE[x] && !canF[x] ? 0 : -1);
+}
+// 한 줄씩 풀기를 반복. st는 n*n 배열(-1/0/1)을 직접 갱신, 끝까지 풀리면 true
+function propagate(st, N, rc, cc, stopAfterOne){
+  let changed = true, found = -1;
+  while (changed) {
+    changed = false;
+    for (let r = 0; r < N; r++) {
+      const line = st.slice(r * N, r * N + N), nl = solveLine(rc[r], line);
+      if (!nl) return { ok: false };
+      for (let c = 0; c < N; c++) if (nl[c] !== line[c]) { st[r * N + c] = nl[c]; changed = true; if (stopAfterOne) return { ok: true, cell: r * N + c }; }
+    }
+    for (let c = 0; c < N; c++) {
+      const line = []; for (let r = 0; r < N; r++) line.push(st[r * N + c]);
+      const nl = solveLine(cc[c], line);
+      if (!nl) return { ok: false };
+      for (let r = 0; r < N; r++) if (nl[r] !== line[r]) { st[r * N + c] = nl[r]; changed = true; if (stopAfterOne) return { ok: true, cell: r * N + c }; }
+    }
+  }
+  return { ok: true, done: !st.includes(-1), cell: found };
+}
+function cluesFor(sol, N){
+  const rc = [], cc = [];
+  for (let r = 0; r < N; r++) rc.push(clueOf(sol.slice(r * N, r * N + N)));
+  for (let c = 0; c < N; c++) { const col = []; for (let r = 0; r < N; r++) col.push(sol[r * N + c]); cc.push(clueOf(col)); }
+  return { rc, cc };
+}
+function randomPuzzle(N){
+  for (let t = 0; t < 400; t++) {
+    const dens = 0.55 + Math.random() * 0.12, sol = Array.from({ length: N * N }, () => Math.random() < dens ? 1 : 0);
+    const { rc, cc } = cluesFor(sol, N);
+    const res = propagate(new Array(N * N).fill(-1), N, rc, cc, false);
+    if (res.ok && res.done) return sol;
+  }
+  return null;
+}
+
+// ---------- 상태 ----------
+const $ = id => document.getElementById(id);
+const ng = $('ng'), setup = $('setup'), endLayer = $('endLayer'), undoBtn = $('undoBtn'), hintBtn = $('hintBtn');
+let level = 1, N = 5, name = '', sol = [], st = [], rc = [], cc = [], snaps = [], playing = false, over = false, markMode = false;
+let started = false, t0 = 0, elapsed = 0, timer = 0, hints = 0, hl = -1, isRandom = false;
+
+function solvedList(){ return MG.load('nono-solved', {}); }
+function nextPuzzle(lv){
+  const done = solvedList()[lv] || [];
+  return PUZZLES[lv].find(([nm]) => !done.includes(nm));
+}
+function progressText(){
+  const lv = levelSeg.get(), done = (solvedList()[lv] || []).length, total = PUZZLES[lv].length;
+  return done >= total ? `${LV[lv]} 그림 퍼즐 ${total}개를 다 풀었어요. 이제 무작위 퍼즐이 나와요.` : `${LV[lv]} 그림 퍼즐 ${done}/${total}개 풀었어요.`;
+}
+function load(){
+  N = SIZE[level];
+  const p = nextPuzzle(level);
+  if (p) { name = p[0]; sol = p[1].join('').split('').map(ch => ch === '#' ? 1 : 0); isRandom = false; }
+  else { sol = randomPuzzle(N); name = '무작위 퍼즐'; isRandom = true; }
+  ({ rc, cc } = cluesFor(sol, N));
+  st = new Array(N * N).fill(0); // 0 빈칸, 1 칠함, 2 X
+  snaps = []; over = false; started = false; hints = 0; hl = -1;
+  clearInterval(timer); elapsed = 0; $('time').textContent = '0:00';
+  build();
+}
+
+// ---------- 화면 ----------
+let rowEls = [], colEls = [], cellEls = [];
+function sizes(){
+  const w = $('wrap').clientWidth - 20;
+  const rowLen = Math.max(...rc.map(c => c.length || 1)), colLen = Math.max(...cc.map(c => c.length || 1));
+  const s = Math.max(16, Math.min(44, Math.floor(w / (N + rowLen * 0.62 + 0.3))));
+  return { s, f: Math.max(10, Math.round(s * 0.5)), rw: Math.ceil(rowLen * s * 0.62 + 8), ch: Math.ceil(colLen * s * 0.56 + 8) };
+}
+function build(){
+  const { s, f, rw, ch } = sizes();
+  ng.style.setProperty('--s', s + 'px'); ng.style.setProperty('--f', f + 'px');
+  ng.style.gridTemplateColumns = `${rw}px repeat(${N}, ${s}px)`;
+  ng.style.gridTemplateRows = `${ch}px repeat(${N}, ${s}px)`;
+  let html = '<div></div>';
+  for (let c = 0; c < N; c++) html += `<div class="cc" data-c="${c}">${(cc[c].length ? cc[c] : [0]).map(v => `<span>${v}</span>`).join('')}</div>`;
+  for (let r = 0; r < N; r++) {
+    html += `<div class="rc" data-r="${r}">${(rc[r].length ? rc[r] : [0]).map(v => `<span>${v}</span>`).join('')}</div>`;
+    for (let c = 0; c < N; c++) {
+      let cls = 'x';
+      if (c % 5 === 4 && c < N - 1) cls += ' b5';
+      if (r % 5 === 4 && r < N - 1) cls += ' r5';
+      if (r === 0) cls += ' edge-t';
+      if (c === 0) cls += ' edge-l';
+      html += `<div class="${cls}" data-i="${r * N + c}"></div>`;
+    }
+  }
+  ng.innerHTML = html;
+  rowEls = [...ng.querySelectorAll('.rc')]; colEls = [...ng.querySelectorAll('.cc')]; cellEls = [...ng.querySelectorAll('.x')];
+  paint();
+}
+function lineFilled(idx){ return clueOf(idx.map(i => st[i] === 1 ? 1 : 0)); }
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+function paint(){
+  cellEls.forEach((el, i) => {
+    el.classList.toggle('f', st[i] === 1);
+    el.classList.toggle('m', st[i] === 2);
+    el.classList.toggle('hl', i === hl);
+  });
+  for (let r = 0; r < N; r++) rowEls[r].classList.toggle('ok', same(lineFilled([...Array(N)].map((_, c) => r * N + c)), rc[r]));
+  for (let c = 0; c < N; c++) colEls[c].classList.toggle('ok', same(lineFilled([...Array(N)].map((_, r) => r * N + c)), cc[c]));
+  ng.classList.toggle('done', over);
+  undoBtn.disabled = !playing || over || !snaps.length;
+  hintBtn.disabled = !playing || over;
+  $('meta').textContent = playing ? `${LV[level]} · ${isRandom ? '무작위' : '그림 퍼즐'}` + (hints ? ` · 힌트 ${hints}` : '') : '';
+}
+function setStatus(text, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = mood == null ? '' : MG.faceSVG(1, mood);
+  $('status').classList.toggle('win', !!win);
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function startTimer(){ t0 = performance.now(); timer = setInterval(() => { elapsed = Math.floor((performance.now() - t0) / 1000); $('time').textContent = fmt(elapsed); }, 250); }
+
+function checkWin(){
+  for (let i = 0; i < N * N; i++) if ((st[i] === 1) !== (sol[i] === 1)) return;
+  over = true; clearInterval(timer);
+  for (let i = 0; i < N * N; i++) if (st[i] === 2) st[i] = 0;
+  if (!isRandom) {
+    const s = solvedList(); s[level] = s[level] || [];
+    if (!s[level].includes(name)) s[level].push(name);
+    MG.save('nono-solved', s);
+  } else {
+    const s = MG.load('nono-random', {}); s[level] = (s[level] || 0) + 1; MG.save('nono-random', s);
+  }
+  setStatus(isRandom ? '퍼즐을 풀었어요!' : `'${name}' 그림을 완성했어요!`, 'happy', true);
+  $('endFace').innerHTML = MG.face(1, 'happy');
+  $('endTitle').textContent = isRandom ? '다 풀었어요!' : `${name} 완성!`;
+  $('endSub').textContent = `${fmt(elapsed)} 걸렸어요` + (hints ? ` · 힌트 ${hints}번` : '');
+  paint();
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 900);
+}
+
+// ---------- 입력 (끌어서 칠하기) ----------
+let stroke = null;
+function cellFromPoint(x, y){
+  const el = document.elementFromPoint(x, y);
+  return el && el.classList.contains('x') && ng.contains(el) ? +el.dataset.i : -1;
+}
+function markLines(i){
+  const r = i < 0 ? -1 : (i / N) | 0, c = i < 0 ? -1 : i % N;
+  rowEls.forEach((el, k) => el.classList.toggle('cur', k === r));
+  colEls.forEach((el, k) => el.classList.toggle('cur', k === c));
+}
+function applyAt(i){
+  if (i < 0 || !stroke || stroke.seen.has(i)) return;
+  // 처음 누른 줄(가로 또는 세로)을 따라서만 칠함
+  if (stroke.dir === null && stroke.seen.size) {
+    const s = stroke.start;
+    if ((i / N | 0) === (s / N | 0)) stroke.dir = 'r';
+    else if (i % N === s % N) stroke.dir = 'c';
+    else return;
+  }
+  if (stroke.dir === 'r' && (i / N | 0) !== (stroke.start / N | 0)) return;
+  if (stroke.dir === 'c' && i % N !== stroke.start % N) return;
+  stroke.seen.add(i);
+  // 칠할 때는 X 칸을 덮지 않고, 지울 때는 같은 종류만 지움
+  if (stroke.to === 0) { if (st[i] === stroke.from) st[i] = 0; }
+  else if (st[i] === 0) st[i] = stroke.to;
+  if (!started) { started = true; startTimer(); }
+  hl = -1;
+  paint();
+}
+ng.addEventListener('pointerdown', e => {
+  if (!playing || over) return;
+  const i = cellFromPoint(e.clientX, e.clientY); if (i < 0) return;
+  e.preventDefault();
+  const asMark = markMode || e.button === 2;
+  const want = asMark ? 2 : 1;
+  stroke = { start: i, dir: null, seen: new Set(), from: st[i], to: st[i] === want ? 0 : want };
+  snaps.push(st.slice()); if (snaps.length > 300) snaps.shift();
+  ng.setPointerCapture(e.pointerId);
+  applyAt(i); markLines(i);
+});
+ng.addEventListener('pointermove', e => {
+  const i = cellFromPoint(e.clientX, e.clientY);
+  if (stroke) applyAt(i);
+  if (e.pointerType === 'mouse' || stroke) markLines(i);
+});
+function endStroke(){
+  if (!stroke) return;
+  stroke = null; checkWin();
+}
+ng.addEventListener('pointerup', endStroke);
+ng.addEventListener('pointercancel', endStroke);
+ng.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !stroke) markLines(-1); });
+ng.addEventListener('contextmenu', e => e.preventDefault());
+
+function setMode(m){ markMode = m; $('mPaint').setAttribute('aria-pressed', !m); $('mMark').setAttribute('aria-pressed', m); }
+$('mPaint').addEventListener('click', () => setMode(false));
+$('mMark').addEventListener('click', () => setMode(true));
+
+undoBtn.addEventListener('click', () => {
+  if (!snaps.length || over) return;
+  st = snaps.pop(); hl = -1;
+  setStatus('한 수 되돌렸어요', ''); paint();
+});
+hintBtn.addEventListener('click', () => {
+  if (!playing || over) return;
+  hints++;
+  if (!started) { started = true; startTimer(); }
+  snaps.push(st.slice());
+  // 1) 잘못 칠한 칸부터 바로잡기
+  let i = st.findIndex((v, k) => v === 1 && !sol[k]);
+  if (i >= 0) { st[i] = 2; hl = i; setStatus('표시한 칸은 칠하면 안 되는 칸이에요', 'think'); paint(); return; }
+  i = st.findIndex((v, k) => v === 2 && sol[k]);
+  if (i >= 0) { st[i] = 1; hl = i; setStatus('표시한 칸은 칠해야 하는 칸이었어요', 'think'); paint(); checkWin(); return; }
+  // 2) 지금 칠한 칸들로 논리적으로 알 수 있는 칸 하나
+  const know = st.map(v => v === 1 ? 1 : v === 2 ? 0 : -1);
+  const res = propagate(know, N, rc, cc, true);
+  i = res.ok && res.cell >= 0 ? res.cell : -1;
+  if (i < 0) { const pool = sol.map((v, k) => v && st[k] !== 1 ? k : -1).filter(k => k >= 0); i = pool[(Math.random() * pool.length) | 0]; }
+  if (i == null || i < 0) { setStatus('이미 다 칠했어요!', 'happy'); paint(); return; }
+  st[i] = sol[i] ? 1 : 2; hl = i;
+  const r = (i / N | 0) + 1, c = i % N + 1;
+  setStatus(sol[i] ? `${r}번째 줄 ${c}번째 칸은 칠하는 칸이에요` : `${r}번째 줄 ${c}번째 칸은 비워 두는 칸이에요`, 'happy');
+  paint(); checkWin();
+});
+
+const levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('nono-settings', {});
+if (saved.l) levelSeg.set(saved.l);
+$('levelSeg').addEventListener('click', () => setTimeout(() => { $('progress').textContent = progressText(); }));
+function start(){
+  playing = true; setup.hidden = true; endLayer.hidden = true;
+  load(); setMode(false);
+  setStatus(isRandom ? '숫자를 단서로 칸을 칠해 보세요' : '숫자를 단서로 칸을 칠해 숨은 그림을 찾아보세요', '');
+}
+$('startBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('nono-settings', { l: level }); start(); });
+$('endNext').addEventListener('click', start);
+function openSetup(){
+  endLayer.hidden = true; setup.hidden = false;
+  $('progress').textContent = progressText();
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+
+let lastW = 0;
+const ro = new ResizeObserver(() => { const w = $('wrap').clientWidth; if (Math.abs(w - lastW) > 2) { lastW = w; if (rc.length) build(); } });
+ro.observe($('wrap'));
+$('progress').textContent = progressText();
+load();
+}
+</script>
+</body>
+</html>

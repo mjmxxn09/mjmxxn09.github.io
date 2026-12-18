@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카드 짝 맞추기</title>
+<meta name="claude:search" content="뒤집힌 카드에서 같은 그림 두 장을 찾는 카드 짝 맞추기 게임. 초급 12장, 중급 16장, 상급 30장 중에서 고르고, 동그라미·네모·세모·별·하트 모양에 얼굴이 그려진 파스텔 캐릭터 카드를 뒤집어 짝을 맞춥니다. 시간과 뒤집은 횟수를 재고 최고 기록이 남으며, 힌트 버튼이 있습니다. 메모리 게임, 신경쇠약 카드게임과 같은 놀이입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fdf9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211c22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="미니게임">
+<style>
+.counts{display:flex;gap:16px;font-size:17px;justify-content:flex-end;margin:-4px 0 10px}
+.counts span{display:flex;align-items:center;gap:6px}
+.counts svg{width:18px;height:18px}
+.table{background:#fde6dc;border-radius:14px;padding:12px;min-height:280px}
+#cards{display:grid;gap:10px;margin:0 auto}
+.card{aspect-ratio:3/4;border:0;padding:0;background:transparent;perspective:600px;cursor:pointer}
+.card:disabled{cursor:default}
+.inner{display:block;position:relative;width:100%;height:100%;transition:transform .35s;transform-style:preserve-3d}
+.card.up .inner{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;align-items:center;justify-content:center}
+.bk{background:#f2708f;background-image:radial-gradient(circle,rgba(255,255,255,.35) 2px,transparent 2.5px);background-size:14px 14px;box-shadow:0 3px 0 #d9587a}
+.front{background:#fff;transform:rotateY(180deg);box-shadow:0 3px 0 #ecd2c8}
+.front svg{width:78%;height:auto}
+.card.done .front{background:#fff6f8}
+.card.glow .face{box-shadow:0 0 0 3px #f2a900}
+.card.miss .front{animation:shake .3s}
+@keyframes shake{25%{transform:rotateY(180deg) translateX(-4px)}75%{transform:rotateY(180deg) translateX(4px)}}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../index.html">← 목록</a>
+  <header>
+    <h1 class="j">카드 짝 맞추기</h1>
+    <span id="meta"></span>
+  </header>
+  <div id="status"><span id="sFace"></span><span id="sText" class="j">난이도를 골라 주세요</span></div>
+  <div class="counts j">
+    <span title="뒤집은 횟수"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="9" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="8" y="2" width="9" height="12" rx="2" fill="#f2708f"/></svg><b id="moves">0</b>번</span>
+    <span title="걸린 시간"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7v4l2.5 2M8 2h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><b id="time">0:00</b></span>
+  </div>
+
+  <div class="wrap" id="wrap">
+    <div class="table"><div id="cards" aria-label="카드"></div></div>
+
+    <div class="layer" id="setup">
+      <div class="panel" role="dialog" aria-labelledby="setupTitle">
+        <h2 id="setupTitle" class="j">새 게임</h2>
+        <div class="lbl">난이도</div>
+        <div class="seg three" id="levelSeg">
+          <button class="opt col j" data-v="1" aria-pressed="true">초급<small>12장 · 6쌍</small></button>
+          <button class="opt col j" data-v="2" aria-pressed="false">중급<small>16장 · 8쌍</small></button>
+          <button class="opt col j" data-v="3" aria-pressed="false">상급<small>30장 · 15쌍</small></button>
+        </div>
+        <p class="hint">카드를 두 장씩 뒤집어 같은 그림을 찾아요.</p>
+        <button id="startBtn" class="btn p go j">시작하기</button>
+        <button id="backBtn" class="link" hidden>지금 판 계속하기</button>
+      </div>
+    </div>
+
+    <div class="layer" id="endLayer" hidden>
+      <div class="panel" role="dialog" aria-labelledby="endTitle">
+        <svg class="end-face" id="endFace" viewBox="0 0 40 40" aria-hidden="true"></svg>
+        <h2 id="endTitle" class="j"></h2>
+        <p id="endSub"></p>
+        <div class="row">
+          <button id="endAgain" class="btn j">한 판 더</button>
+          <button id="endNew" class="btn p j">새 게임</button>
+        </div>
+        <button id="endLook" class="link">카드 구경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="againBtn" class="btn j" disabled>처음부터</button>
+    <button id="hintBtn" class="btn j" disabled>힌트</button>
+    <button id="newBtn" class="btn p j">새 게임</button>
+  </div>
+  <p class="note">적은 횟수로 빨리 맞출수록 좋아요 · 힌트를 쓴 판은 최고 기록에 남지 않아요</p>
+</main>
+
+<script src="../assets/common.js"></script>
+<script>
+{
+const LEVELS = { 1: { pairs: 6, cols: 4, name: '초급' }, 2: { pairs: 8, cols: 4, name: '중급' }, 3: { pairs: 15, cols: 6, narrowCols: 5, name: '상급' } };
+const COLORS = ['#f7a1b5', '#8fd4b5', '#9cc2f0'];
+const SHAPES = ['circle', 'square', 'triangle', 'star', 'heart'];
+const $ = id => document.getElementById(id);
+const cardsEl = $('cards'), setup = $('setup'), endLayer = $('endLayer'), hintBtn = $('hintBtn'), againBtn = $('againBtn');
+
+// ---------- 카드 그림: 모양 5가지 × 색 3가지 ----------
+function starPath(cx, cy, R, r){
+  let d = '';
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r : R;
+    d += (k ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1);
+  }
+  return d + 'Z';
+}
+function art(id, mood){
+  const shape = SHAPES[id % 5], col = COLORS[Math.floor(id / 5)];
+  let body, fy = 21;
+  if (shape === 'circle') body = `<circle cx="20" cy="21" r="15" fill="${col}"/>`;
+  else if (shape === 'square') body = `<rect x="6" y="7" width="28" height="28" rx="8" fill="${col}"/>`;
+  else if (shape === 'triangle') { body = `<path d="M20 4.5Q21.5 4.5 22.5 6.3L36 31.5Q37 34.5 34 34.5H6Q3 34.5 4 31.5L17.5 6.3Q18.5 4.5 20 4.5Z" fill="${col}"/>`; fy = 25; }
+  else if (shape === 'star') { body = `<path d="${starPath(20, 22, 17.5, 8.2)}" fill="${col}" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`; fy = 23; }
+  else { body = `<path d="M20 35C5 26 3 16 8.5 10.5C13 6.5 18 8.5 20 12.5C22 8.5 27 6.5 31.5 10.5C37 16 35 26 20 35Z" fill="${col}"/>`; fy = 19.5; }
+  const ink = '#3f2f36';
+  const eyes = mood === 'happy'
+    ? `<path d="M13 ${fy + 1}q2.5-4 5 0M22 ${fy + 1}q2.5-4 5 0" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>`
+    : `<circle cx="15.5" cy="${fy}" r="2.2" fill="${ink}"/><circle cx="24.5" cy="${fy}" r="2.2" fill="${ink}"/>`;
+  const cheeks = `<circle cx="11.5" cy="${fy + 4.5}" r="2.4" fill="#fff" opacity=".55"/><circle cx="28.5" cy="${fy + 4.5}" r="2.4" fill="#fff" opacity=".55"/>`;
+  const mouth = `<path d="M17.5 ${fy + 4}q2.5 2.8 5 0" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 40 40" aria-hidden="true">${body}${cheeks}${eyes}${mouth}</svg>`;
+}
+const NAMES = ['동그라미', '네모', '세모', '별', '하트'], CNAMES = ['분홍', '민트', '하늘'];
+const label = id => `${CNAMES[Math.floor(id / 5)]} ${NAMES[id % 5]}`;
+
+// ---------- 상태 ----------
+let level = 1, deck = [], first = -1, lock = false, matched = 0, moves = 0, playing = false, over = false;
+let started = false, t0 = 0, elapsed = 0, timer = 0, tainted = false;
+
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function deal(){
+  const L = LEVELS[level];
+  const ids = shuffle([...Array(15).keys()]).slice(0, L.pairs);
+  deck = shuffle([...ids, ...ids]).map(d => ({ d, up: false, done: false }));
+  first = -1; lock = false; matched = 0; moves = 0; over = false; started = false; tainted = false;
+  stopTimer(); elapsed = 0; $('time').textContent = '0:00'; $('moves').textContent = '0';
+  layout();
+  cardsEl.innerHTML = deck.map((c, i) => `<button class="card" data-i="${i}" aria-label="뒤집힌 카드"><span class="inner"><span class="face bk"></span><span class="face front">${art(c.d, '')}</span></span></button>`).join('');
+  paint();
+}
+function layout(){
+  const L = LEVELS[level], w = $('wrap').clientWidth;
+  const cols = w < 520 && L.narrowCols ? L.narrowCols : L.cols;
+  cardsEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  const rows = Math.ceil(deck.length / cols);
+  // 화면 높이에 맞게 카드 묶음 폭을 줄임
+  const maxH = Math.max(320, window.innerHeight - 300);
+  const cardW = Math.min((w - 24 - (cols - 1) * 10) / cols, ((maxH - (rows - 1) * 10) / rows) * 0.75);
+  cardsEl.style.maxWidth = Math.round(cardW * cols + (cols - 1) * 10) + 'px';
+}
+function paint(){
+  [...cardsEl.children].forEach((el, i) => {
+    const c = deck[i];
+    el.classList.toggle('up', c.up || c.done);
+    el.classList.toggle('done', c.done);
+    el.disabled = !playing || over || c.done || c.up;
+    el.setAttribute('aria-label', c.up || c.done ? label(c.d) : '뒤집힌 카드');
+  });
+  againBtn.disabled = !playing;
+  hintBtn.disabled = !playing || over;
+  $('meta').textContent = playing ? LEVELS[level].name + ` · ${matched}/${deck.length / 2}쌍` + (tainted ? ' · 연습' : '') : '';
+}
+function setStatus(text, mood, win){
+  $('sText').textContent = text;
+  $('sFace').innerHTML = mood == null ? '' : MG.faceSVG(1, mood);
+  $('status').classList.toggle('win', !!win);
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function startTimer(){ t0 = performance.now() - elapsed * 1000; timer = setInterval(() => { elapsed = Math.floor((performance.now() - t0) / 1000); $('time').textContent = fmt(elapsed); }, 250); }
+function stopTimer(){ clearInterval(timer); timer = 0; }
+
+// ---------- 동작 ----------
+function flip(i){
+  if (lock || over || !playing) return;
+  const c = deck[i]; if (c.up || c.done) return;
+  if (!started) { started = true; startTimer(); }
+  clearGlow();
+  c.up = true; paint();
+  if (first < 0) { first = i; return; }
+  const a = deck[first], f = first; first = -1;
+  moves++; $('moves').textContent = moves;
+  if (a.d === c.d) {
+    a.done = c.done = true; a.up = c.up = false; matched++;
+    setTimeout(() => {
+      [f, i].forEach(k => cardsEl.children[k].querySelector('.front').innerHTML = art(c.d, 'happy'));
+    }, 200);
+    paint();
+    if (matched === deck.length / 2) win();
+    else setStatus(matched === 1 ? '첫 짝을 찾았어요!' : `${label(c.d)} 짝을 찾았어요!`, 'happy');
+  } else {
+    lock = true;
+    cardsEl.children[f].classList.add('miss'); cardsEl.children[i].classList.add('miss');
+    setStatus('짝이 아니에요. 위치를 기억해 두세요', '');
+    setTimeout(() => {
+      a.up = c.up = false; lock = false;
+      cardsEl.children[f].classList.remove('miss'); cardsEl.children[i].classList.remove('miss');
+      paint();
+    }, 850);
+  }
+}
+function win(){
+  over = true; stopTimer();
+  const best = MG.load('memory-best', {});
+  let sub = `${fmt(elapsed)} · ${moves}번 만에 다 맞췄어요`;
+  if (!tainted) {
+    const b = best[level];
+    const better = !b || elapsed < b.t || (elapsed === b.t && moves < b.m);
+    if (better) { best[level] = { t: elapsed, m: moves }; MG.save('memory-best', best); sub += ' · 새 최고 기록!'; }
+    else sub += ` · 최고 기록 ${fmt(b.t)}`;
+  } else sub += ' · 힌트를 써서 기록에는 남지 않아요';
+  setStatus('모든 짝을 찾았어요!', 'happy', true);
+  $('endFace').innerHTML = MG.face(1, 'happy');
+  $('endTitle').textContent = '다 맞췄어요!';
+  $('endSub').textContent = sub;
+  paint();
+  setTimeout(() => { if (over) endLayer.hidden = false; }, 700);
+}
+function clearGlow(){ [...cardsEl.children].forEach(el => el.classList.remove('glow')); }
+function hint(){
+  if (!playing || over || lock) return;
+  tainted = true;
+  if (first >= 0) {
+    const j = deck.findIndex((c, k) => k !== first && c.d === deck[first].d);
+    clearGlow(); cardsEl.children[j].classList.add('glow');
+    setStatus('반짝이는 카드가 짝이에요', 'happy');
+  } else {
+    const left = deck.map((c, k) => c.done ? -1 : k).filter(k => k >= 0);
+    const a = left[(Math.random() * left.length) | 0];
+    const b = deck.findIndex((c, k) => k !== a && c.d === deck[a].d);
+    lock = true;
+    deck[a].up = deck[b].up = true; paint();
+    setStatus('잠깐 보여 줄게요. 잘 기억하세요!', 'happy');
+    setTimeout(() => { deck[a].up = deck[b].up = false; lock = false; paint(); }, 1100);
+  }
+  paint();
+}
+cardsEl.addEventListener('click', e => {
+  const el = e.target.closest('.card'); if (!el) return;
+  flip(+el.dataset.i);
+});
+
+const levelSeg = MG.seg($('levelSeg'));
+const saved = MG.load('memory-settings', {});
+if (saved.l) levelSeg.set(saved.l);
+function start(){
+  playing = true; setup.hidden = true; endLayer.hidden = true;
+  deal();
+  setStatus('카드를 눌러 뒤집어 보세요', '');
+}
+$('startBtn').addEventListener('click', () => { level = levelSeg.get(); MG.save('memory-settings', { l: level }); start(); });
+$('endAgain').addEventListener('click', start);
+againBtn.addEventListener('click', start);
+hintBtn.addEventListener('click', hint);
+function openSetup(){
+  endLayer.hidden = true; setup.hidden = false;
+  $('backBtn').hidden = !playing || over; $('startBtn').focus();
+}
+$('newBtn').addEventListener('click', openSetup);
+$('endNew').addEventListener('click', openSetup);
+$('endLook').addEventListener('click', () => { endLayer.hidden = true; });
+$('backBtn').addEventListener('click', () => { setup.hidden = true; });
+
+let lastW = 0;
+const ro = new ResizeObserver(() => { const w = $('wrap').clientWidth; if (Math.abs(w - lastW) > 2) { lastW = w; if (deck.length) layout(); } });
+ro.observe($('wrap'));
+deal();
+}
+</script>
+</body>
+</html>
